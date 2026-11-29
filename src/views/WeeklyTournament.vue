@@ -8679,7 +8679,9 @@ const saveFriend = async (): Promise<void> => {
       closeFriendForm();
       toast.success("Đã cập nhật bạn");
     } catch (error: any) {
-      toast.error(error.message || "Không thể cập nhật bạn");
+      toast.error(
+        error.response?.data?.error || error.message || "Không thể cập nhật bạn",
+      );
     } finally {
       friendCreateSaving.value = false;
     }
@@ -8707,7 +8709,9 @@ const createFriend = async (): Promise<void> => {
     closeFriendForm();
     toast.success("Đã tạo bạn mới");
   } catch (error: any) {
-    toast.error(error.message || "Không thể tạo bạn mới");
+    toast.error(
+      error.response?.data?.error || error.message || "Không thể tạo bạn mới",
+    );
   } finally {
     friendCreateSaving.value = false;
   }

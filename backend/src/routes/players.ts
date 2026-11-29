@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma';
 import { createPlayerSchema, updatePlayerSchema, playerQuerySchema } from '../schemas/validation';
 import { authenticate, authorize, AuthenticatedRequest } from '../middleware/auth';
 import { AVATAR_PATHS, getRandomAvatar } from '../lib/avatars';
+import { normalizePlayerName, playerNameScopeWhere } from '../lib/playerNames';
 import { v2 as cloudinary } from 'cloudinary';
 
 const router = Router();
@@ -26,8 +27,19 @@ router.post('/friends', authenticate, async (req: AuthenticatedRequest, res: Res
       return;
     }
     const playerData = createPlayerSchema.omit({ money: true }).parse(req.body);
+    const name = normalizePlayerName(playerData.name);
+    // A friend name only has to be unique inside its owner's list, so two users
+    // may both name a friend "Minh" and a friend may share a roster name.
+    const duplicate = await prisma.player.findFirst({
+      where: playerNameScopeWhere(name, req.user!.id),
+      select: { id: true },
+    });
+    if (duplicate) {
+      res.status(400).json({ success: false, error: 'Bạn đã có cầu thủ trùng tên này' });
+      return;
+    }
     const player = await prisma.player.create({
-      data: { ...playerData, money: 0, avatar: playerData.avatar || getRandomAvatar(), friendOwnerId: req.user!.id, stats: { create: {} } },
+      data: { ...playerData, name, money: 0, avatar: playerData.avatar || getRandomAvatar(), friendOwnerId: req.user!.id, stats: { create: {} } },
       include: { stats: true },
     });
     res.status(201).json({ success: true, data: player });
@@ -49,6 +61,18 @@ router.put('/friends/:id', authenticate, async (req: AuthenticatedRequest, res: 
     const updateData = updatePlayerSchema
       .pick({ name: true, position: true, positionSecond: true, yearOfBirth: true, tier: true, avatar: true, teamId: true })
       .parse(req.body);
+    if (updateData.name !== undefined) {
+      const name = normalizePlayerName(updateData.name);
+      const duplicate = await prisma.player.findFirst({
+        where: playerNameScopeWhere(name, req.user!.id, id),
+        select: { id: true },
+      });
+      if (duplicate) {
+        res.status(400).json({ success: false, error: 'Bạn đã có cầu thủ trùng tên này' });
+        return;
+      }
+      updateData.name = name;
+    }
     const updatedFriend = await prisma.player.update({ where: { id }, data: updateData, include: { stats: true } });
     res.json({ success: true, data: updatedFriend });
   } catch (error) {
@@ -441,10 +465,20 @@ router.get('/:id', authenticate, async (req: AuthenticatedRequest, res: Response
 router.post('/', authenticate, authorize(['ADMIN', 'MOD']), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const playerData = createPlayerSchema.parse(req.body);
+    const name = normalizePlayerName(playerData.name);
+    const duplicate = await prisma.player.findFirst({
+      where: playerNameScopeWhere(name, null),
+      select: { id: true },
+    });
+    if (duplicate) {
+      res.status(400).json({ success: false, error: 'Tên cầu thủ đã tồn tại' });
+      return;
+    }
 
     const player = await prisma.player.create({
       data: {
         ...playerData,
+        name,
         avatar: playerData.avatar || getRandomAvatar(),
         stats: {
           create: {}, // Create empty stats
@@ -665,6 +699,21 @@ router.put('/:id', authenticate, authorize(['ADMIN', 'MOD']), async (req: Authen
         error: 'Player not found',
       });
       return;
+    }
+
+    if (updateData.name !== undefined) {
+      const name = normalizePlayerName(updateData.name);
+      // Names are unique per roster and per friend owner, so the scope mirrors
+      // the partial indexes instead of a table-wide unique column.
+      const duplicate = await prisma.player.findFirst({
+        where: playerNameScopeWhere(name, existingPlayer.friendOwnerId, id),
+        select: { id: true },
+      });
+      if (duplicate) {
+        res.status(400).json({ success: false, error: 'Tên cầu thủ đã tồn tại' });
+        return;
+      }
+      updateData.name = name;
     }
 
     const player = await prisma.$transaction(async (tx) => {

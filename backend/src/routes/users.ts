@@ -521,9 +521,10 @@ router.post('/bulk-user-player', authenticate, authorize(['ADMIN']), async (req:
       return;
     }
     
-    // Check if player name already exists
-    const existingPlayer = await prisma.player.findUnique({
-      where: { name: playerName },
+    // Check if player name already exists on the roster. Names are only unique
+    // per roster, so a plain findFirst is used instead of a unique lookup.
+    const existingPlayer = await prisma.player.findFirst({
+      where: { name: playerName, friendOwnerId: null },
     });
     
     if (existingPlayer) {

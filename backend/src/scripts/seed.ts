@@ -98,172 +98,159 @@ async function main() {
 
   console.log(`✅ Created ${teams.length} teams`);
 
+  // Names are unique per roster, not across the whole table, so seeding looks a
+  // roster player up by name instead of using it as a unique key.
+  const upsertRosterPlayer = async (data: {
+    name: string;
+    position: string;
+    yearOfBirth: number;
+    tier: number;
+    money: number;
+    teamId: string;
+    stats: { create: Record<string, number> };
+  }) => {
+    const existing = await prisma.player.findFirst({
+      where: { name: data.name, friendOwnerId: null },
+      select: { id: true },
+    });
+    if (existing) return prisma.player.findUniqueOrThrow({ where: { id: existing.id } });
+    return prisma.player.create({ data });
+  };
+
   // Create players
   const players = await Promise.all([
     // Real Madrid players
-    prisma.player.upsert({
-      where: { name: 'Karim Benzema' },
-      update: {},
-      create: {
-        name: 'Karim Benzema',
-        position: 'Forward',
-        yearOfBirth: 1987,
-        tier: 2,
-        money: 50000,
-        teamId: teams[0].id,
-        stats: {
-          create: {
-            goals: 25,
-            assists: 8,
-            gamesPlayed: 30,
-            minutesPlayed: 2400,
-          },
+    upsertRosterPlayer({
+      name: 'Karim Benzema',
+      position: 'Forward',
+      yearOfBirth: 1987,
+      tier: 2,
+      money: 50000,
+      teamId: teams[0].id,
+      stats: {
+        create: {
+          goals: 25,
+          assists: 8,
+          gamesPlayed: 30,
+          minutesPlayed: 2400,
         },
       },
     }),
-    prisma.player.upsert({
-      where: { name: 'Luka Modric' },
-      update: {},
-      create: {
-        name: 'Luka Modric',
-        position: 'Midfielder',
-        yearOfBirth: 1985,
-        tier: 3,
-        money: 40000,
-        teamId: teams[0].id,
-        stats: {
-          create: {
-            goals: 3,
-            assists: 12,
-            gamesPlayed: 28,
-            minutesPlayed: 2200,
-          },
+    upsertRosterPlayer({
+      name: 'Luka Modric',
+      position: 'Midfielder',
+      yearOfBirth: 1985,
+      tier: 3,
+      money: 40000,
+      teamId: teams[0].id,
+      stats: {
+        create: {
+          goals: 3,
+          assists: 12,
+          gamesPlayed: 28,
+          minutesPlayed: 2200,
         },
       },
     }),
 
     // Barcelona players
-    prisma.player.upsert({
-      where: { name: 'Robert Lewandowski' },
-      update: {},
-      create: {
-        name: 'Robert Lewandowski',
-        position: 'Forward',
-        yearOfBirth: 1988,
-        tier: 2,
-        money: 55000,
-        teamId: teams[1].id,
-        stats: {
-          create: {
-            goals: 30,
-            assists: 5,
-            gamesPlayed: 32,
-            minutesPlayed: 2800,
-          },
+    upsertRosterPlayer({
+      name: 'Robert Lewandowski',
+      position: 'Forward',
+      yearOfBirth: 1988,
+      tier: 2,
+      money: 55000,
+      teamId: teams[1].id,
+      stats: {
+        create: {
+          goals: 30,
+          assists: 5,
+          gamesPlayed: 32,
+          minutesPlayed: 2800,
         },
       },
     }),
-    prisma.player.upsert({
-      where: { name: 'Pedri' },
-      update: {},
-      create: {
-        name: 'Pedri',
-        position: 'Midfielder',
-        yearOfBirth: 2002,
-        tier: 3,
-        money: 25000,
-        teamId: teams[1].id,
-        stats: {
-          create: {
-            goals: 8,
-            assists: 10,
-            gamesPlayed: 25,
-            minutesPlayed: 2000,
-          },
+    upsertRosterPlayer({
+      name: 'Pedri',
+      position: 'Midfielder',
+      yearOfBirth: 2002,
+      tier: 3,
+      money: 25000,
+      teamId: teams[1].id,
+      stats: {
+        create: {
+          goals: 8,
+          assists: 10,
+          gamesPlayed: 25,
+          minutesPlayed: 2000,
         },
       },
     }),
 
     // Manchester United players
-    prisma.player.upsert({
-      where: { name: 'Marcus Rashford' },
-      update: {},
-      create: {
-        name: 'Marcus Rashford',
-        position: 'Forward',
-        yearOfBirth: 1997,
-        tier: 3,
-        money: 35000,
-        teamId: teams[2].id,
-        stats: {
-          create: {
-            goals: 20,
-            assists: 6,
-            gamesPlayed: 28,
-            minutesPlayed: 2300,
-          },
+    upsertRosterPlayer({
+      name: 'Marcus Rashford',
+      position: 'Forward',
+      yearOfBirth: 1997,
+      tier: 3,
+      money: 35000,
+      teamId: teams[2].id,
+      stats: {
+        create: {
+          goals: 20,
+          assists: 6,
+          gamesPlayed: 28,
+          minutesPlayed: 2300,
         },
       },
     }),
-    prisma.player.upsert({
-      where: { name: 'Bruno Fernandes' },
-      update: {},
-      create: {
-        name: 'Bruno Fernandes',
-        position: 'Midfielder',
-        yearOfBirth: 1994,
-        tier: 3,
-        money: 40000,
-        teamId: teams[2].id,
-        stats: {
-          create: {
-            goals: 12,
-            assists: 15,
-            gamesPlayed: 30,
-            minutesPlayed: 2600,
-          },
+    upsertRosterPlayer({
+      name: 'Bruno Fernandes',
+      position: 'Midfielder',
+      yearOfBirth: 1994,
+      tier: 3,
+      money: 40000,
+      teamId: teams[2].id,
+      stats: {
+        create: {
+          goals: 12,
+          assists: 15,
+          gamesPlayed: 30,
+          minutesPlayed: 2600,
         },
       },
     }),
 
     // Liverpool players
-    prisma.player.upsert({
-      where: { name: 'Mohamed Salah' },
-      update: {},
-      create: {
-        name: 'Mohamed Salah',
-        position: 'Forward',
-        yearOfBirth: 1992,
-        tier: 2,
-        money: 50000,
-        teamId: teams[3].id,
-        stats: {
-          create: {
-            goals: 28,
-            assists: 9,
-            gamesPlayed: 31,
-            minutesPlayed: 2700,
-          },
+    upsertRosterPlayer({
+      name: 'Mohamed Salah',
+      position: 'Forward',
+      yearOfBirth: 1992,
+      tier: 2,
+      money: 50000,
+      teamId: teams[3].id,
+      stats: {
+        create: {
+          goals: 28,
+          assists: 9,
+          gamesPlayed: 31,
+          minutesPlayed: 2700,
         },
       },
     }),
-    prisma.player.upsert({
-      where: { name: 'Virgil van Dijk' },
-      update: {},
-      create: {
-        name: 'Virgil van Dijk',
-        position: 'Defender',
-        yearOfBirth: 1991,
-        tier: 3,
-        money: 35000,
-        teamId: teams[3].id,
-        stats: {
-          create: {
-            goals: 2,
-            assists: 1,
-            gamesPlayed: 29,
-            minutesPlayed: 2610,
-          },
+    upsertRosterPlayer({
+      name: 'Virgil van Dijk',
+      position: 'Defender',
+      yearOfBirth: 1991,
+      tier: 3,
+      money: 35000,
+      teamId: teams[3].id,
+      stats: {
+        create: {
+          goals: 2,
+          assists: 1,
+          gamesPlayed: 29,
+          minutesPlayed: 2610,
         },
       },
     }),

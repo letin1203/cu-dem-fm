@@ -50,3 +50,44 @@ export const isChallengeEligible = (
 ): boolean =>
   attendance?.status === 'ATTEND'
   && (field === 'FIELD_5' ? attendance.field5 : field === 'FIELD_7' ? attendance.field7 : false);
+
+export interface TeamSplitAssignment {
+  teams: string[][];
+}
+
+/**
+ * Check that a submitted team layout honours the tournament's accepted pairs.
+ *
+ * A battle pair must be on different teams and a friend-invite pair must be on
+ * the same team. `apply-ai-teams` trusts the client's layout, so this is the
+ * only place that can stop a stale or tampered roster from being stored.
+ *
+ * Pairs whose players are not part of the layout are ignored, because a player
+ * can be filtered out (wrong pitch, inactive) between the preview and the save.
+ */
+export const findTeamSplitConstraintViolations = (
+  teams: string[][],
+  options: {
+    battlePairs: Array<{ firstId: string; secondId: string }>;
+    friendInvitePairs: Array<{ firstId: string; secondId: string }>;
+  },
+): { battlesTogether: number; friendsApart: number } => {
+  const teamIndexByPlayer = new Map<string, number>();
+  teams.forEach((team, index) => {
+    team.forEach((playerId) => teamIndexByPlayer.set(playerId, index));
+  });
+  const bothPresent = (pair: { firstId: string; secondId: string }) =>
+    teamIndexByPlayer.has(pair.firstId) && teamIndexByPlayer.has(pair.secondId);
+  return {
+    battlesTogether: options.battlePairs.filter(
+      (pair) =>
+        bothPresent(pair) &&
+        teamIndexByPlayer.get(pair.firstId) === teamIndexByPlayer.get(pair.secondId),
+    ).length,
+    friendsApart: options.friendInvitePairs.filter(
+      (pair) =>
+        bothPresent(pair) &&
+        teamIndexByPlayer.get(pair.firstId) !== teamIndexByPlayer.get(pair.secondId),
+    ).length,
+  };
+};

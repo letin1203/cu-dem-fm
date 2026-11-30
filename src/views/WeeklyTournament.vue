@@ -5953,6 +5953,7 @@
     v-if="showAiTeamSplitModal"
     :player-ids="aiTeamSplitPlayerIds"
     :battle-pairs="aiTeamSplitBattlePairs"
+    :tournament-id="aiTeamSplitTournamentId"
     :initial-team-count="selectedTeamCount"
     :apply-tournament-id="aiTeamSplitApplyTournamentId"
     :apply-field="aiTeamSplitApplyField"
@@ -7847,6 +7848,10 @@ const showAiTeamSplitModal = ref(false);
 const aiTeamSplitPlayerIds = ref<string[]>([]);
 const aiTeamSplitBattlePairs = ref<Array<{ firstId: string; secondId: string }>>([]);
 const aiTeamSplitApplyTournamentId = ref<string | null>(null);
+// Kept separately because `teamCountModalTournamentId` is cleared when the team
+// count modal closes, while the AI modal still needs the tournament to enforce
+// the accepted challenge and friend-invite pairs.
+const aiTeamSplitTournamentId = ref<string | null>(null);
 const aiTeamSplitApplyField = ref<'FIELD_5' | 'FIELD_7' | null>(null);
 const teamCountModalTournamentId = ref<string | null>(null);
 const selectedTeamCount = ref<2 | 3 | 4>(2);
@@ -10764,6 +10769,9 @@ const openAiTeamSplit = async (apply: boolean): Promise<void> => {
 
     aiTeamSplitApplyTournamentId.value = apply ? tournamentId : null;
     aiTeamSplitApplyField.value = apply ? selectedTeamField.value : null;
+    // The AI split must honour the pairs already accepted for this tournament,
+    // so the id is sent even in preview mode; `apply` only controls writing.
+    aiTeamSplitTournamentId.value = tournamentId;
     closeTeamCountModal();
     showAiTeamSplitModal.value = true;
   } catch (err: any) {

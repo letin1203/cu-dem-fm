@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../lib/prisma';
+import { findTeamSplitConstraintViolations } from '../lib/tournamentRules';
 import { buildBalancedTeams } from '../services/teamGeneration';
 import { buildAiSplitGraph } from '../services/aiTeamSplit';
 import { authenticate, authorize, AuthenticatedRequest } from '../middleware/auth';
@@ -563,6 +564,44 @@ router.post(
         res.status(400).json({
           success: false,
           error: 'Đội hình gửi lên có cầu thủ bị lặp lại',
+        });
+        return;
+      }
+
+      /*
+       * The layout is authoritative, but it is only valid if it still honours
+       * the pairs the tournament already accepted. A split previewed before an
+       * invite was accepted (or sent without the tournament id) would otherwise
+       * store a battle pair together and a friend pair apart.
+       */
+      const [acceptedChallenges, acceptedFriendInvites] = await Promise.all([
+        prisma.tournamentChallenge.findMany({
+          where: { tournamentId, status: 'ACCEPTED' },
+          select: { requesterPlayerId: true, targetPlayerId: true },
+        }),
+        prisma.tournamentFriendInvite.findMany({
+          where: { tournamentId, status: 'ACCEPTED' },
+          select: { requesterPlayerId: true, targetPlayerId: true },
+        }),
+      ]);
+      const violations = findTeamSplitConstraintViolations(
+        normalized.map((team) => team.players.map((player) => player.id)),
+        {
+          battlePairs: acceptedChallenges.map((pair) => ({
+            firstId: pair.requesterPlayerId,
+            secondId: pair.targetPlayerId,
+          })),
+          friendInvitePairs: acceptedFriendInvites.map((pair) => ({
+            firstId: pair.requesterPlayerId,
+            secondId: pair.targetPlayerId,
+          })),
+        },
+      );
+      if (violations.battlesTogether || violations.friendsApart) {
+        res.status(400).json({
+          success: false,
+          error: 'Đội hình vi phạm cặp Thách đấu hoặc Rủ bạn đã chấp nhận, vui lòng chia lại',
+          data: violations,
         });
         return;
       }

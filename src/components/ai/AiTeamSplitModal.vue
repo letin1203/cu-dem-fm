@@ -225,6 +225,7 @@ import { CARD_EDGE_INSET, useSpiderAgent } from '../../composables/useSpiderAgen
 import { apiClient } from '../../api/client';
 import { useToast } from 'vue-toastification';
 import { layoutSpiderGraph, statusColor, statusLabel } from '../../utils/aiGraphLayout';
+import { buildAiSplitPayload } from '../../utils/aiSplitRequest';
 import { useAiGraphPlayback } from '../../composables/useAiGraphPlayback';
 import type {
   AiGraphNode,
@@ -245,6 +246,14 @@ const props = defineProps<{
   applyTournamentId?: string | null;
   /** Pitch the split belongs to; required for persistence. */
   applyField?: 'FIELD_5' | 'FIELD_7' | null;
+  /**
+   * Tournament whose accepted challenges and friend invites must be applied.
+   *
+   * When omitted, the server only sees the player ids and cannot enforce the
+   * pairs already stored for the tournament, which let a battle pair end up on
+   * the same team and a friend pair end up apart.
+   */
+  tournamentId?: string | null;
 }>();
 
 const emit = defineEmits<{ close: []; applied: [] }>();
@@ -1224,12 +1233,15 @@ const runAiSplit = async (): Promise<void> => {
   loading.value = true;
   error.value = '';
   try {
-    const response = await apiClient.post<AiSplitGraph>('/tournaments/ai-split', {
-      playerIds: props.playerIds,
-      teamCount: teamCount.value,
-      battlePairs: props.battlePairs,
-      taskId: `ai-${Date.now()}`,
-    });
+    const response = await apiClient.post<AiSplitGraph>(
+      '/tournaments/ai-split',
+      buildAiSplitPayload({
+        playerIds: props.playerIds,
+        teamCount: teamCount.value,
+        battlePairs: props.battlePairs,
+        tournamentId: props.tournamentId ?? props.applyTournamentId,
+      }),
+    );
     if (!response.success) throw new Error(response.error || 'Không thể chạy AI chia team');
     graph.value = response.data as AiSplitGraph;
     // First run is centred by the nodes-initialized listener; a re-run reuses

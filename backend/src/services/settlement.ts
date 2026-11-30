@@ -37,6 +37,13 @@ export interface SettlementContext {
   /** Friend-invite penalty charged to the requester (and possibly the target). */
   invitedFriendPenaltyByPlayerId: ReadonlyMap<string, number>;
   challengeOpponentByPlayerId: ReadonlyMap<string, string>;
+  /**
+   * Requesters of "Ne cau thu" challenges. They pay a fixed fee instead of the
+   * usual win/lose stake.
+   */
+  unilateralChallengeRequesterIds?: ReadonlySet<string>;
+  /** Targets of "Ne cau thu" challenges. They never pay or receive anything. */
+  unilateralChallengeTargetIds?: ReadonlySet<string>;
   teamByPlayerId: ReadonlyMap<string, SettlementTeam>;
   teamById: ReadonlyMap<string, SettlementTeam>;
   deadmatchesByPlayerId: ReadonlyMap<string, ReadonlyArray<{ opponentTeamId: string }>>;
@@ -51,6 +58,8 @@ export const BETTING_LOSS_AMOUNT = 10_000;
 export const TEAM_LOSER_PENALTY = 10_000;
 export const BATTLE_STAKE = 10_000;
 export const DEADMATCH_STAKE = 10_000;
+/** Fixed fee the requester pays for a one-sided "Ne cau thu" challenge. */
+export const UNILATERAL_CHALLENGE_FEE = 10_000;
 
 export const isGoalkeeperPosition = (position: string): boolean =>
   position === 'GK' || position === 'Goalkeeper';
@@ -129,7 +138,13 @@ export const calculateSettlementLines = (
   }
 
   const opponentId = context.challengeOpponentByPlayerId.get(player.id);
-  if (opponentId) {
+  const unilateralRequester = context.unilateralChallengeRequesterIds?.has(player.id) ?? false;
+  const unilateralTarget = context.unilateralChallengeTargetIds?.has(player.id) ?? false;
+  if (unilateralRequester) {
+    // The requester chose to dodge, so the fee is fixed and independent of the
+    // match result; there is no win bonus to balance it out.
+    lines.push({ description: 'Né cầu thủ', amount: -UNILATERAL_CHALLENGE_FEE });
+  } else if (opponentId && !unilateralTarget) {
     const opponentTeam = context.teamByPlayerId.get(opponentId);
     if (playerTeam && opponentTeam && playerTeam.score !== opponentTeam.score) {
       lines.push({

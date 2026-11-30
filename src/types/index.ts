@@ -1,4 +1,4 @@
-export interface Player {
+﻿export interface Player {
   id: string
   name: string
   position: string
@@ -27,7 +27,7 @@ export interface TournamentAttendanceDetails {
   field5?: boolean
   field7?: boolean
   notOnField?: boolean
-  challenge?: { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' } | null
+  challenge?: { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED'; isUnilateral?: boolean } | null
   friendInvite?: { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' } | null
   registeredAt?: string | Date | null
   addedBy?: { username: string } | null
@@ -143,7 +143,7 @@ export interface TournamentPlayerAttendance {
   field5?: boolean
   field7?: boolean
   notOnField?: boolean
-  challenge?: { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' } | null
+  challenge?: { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED'; isUnilateral?: boolean } | null
   registeredAt?: string | Date | null
   tournamentId: string
   playerId: string
@@ -289,3 +289,4 @@ export interface TournamentTeamPlayer {
   team: Team
   assignedAt: string | Date
 }
+

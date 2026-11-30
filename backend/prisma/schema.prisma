@@ -367,6 +367,10 @@ model TournamentChallenge {
   target            Player     @relation("TournamentChallengeTarget", fields: [targetPlayerId], references: [id], onDelete: Cascade)
   targetPlayerId    String
   status            String     @default("PENDING")
+  /// One-sided challenge ("Ne cau thu"): the requester forces the pair without
+  /// the target's consent, pays 10.000 at settlement, and the target is never
+  /// charged or shown the challenge.
+  isUnilateral      Boolean    @default(false)
   createdAt         DateTime   @default(now())
   respondedAt       DateTime?
 

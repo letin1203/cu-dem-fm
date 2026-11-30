@@ -688,23 +688,37 @@
                             Bạn của {{ player.friendOwnerName }}
                           </div>
                         </div>
-                        <span
-                          v-if="
-                            getAcceptedBattleOpponentName(
-                              ongoingTournament.id,
-                              player.id,
-                            )
-                          "
-                          class="ml-1 inline-flex animate-pulse align-middle text-sm"
-                          :title="`Đang Battle với ${getAcceptedBattleOpponentName(ongoingTournament.id, player.id)}`"
-                          >⚔️
-                          {{
-                            getAcceptedBattlePairNumber(
-                              ongoingTournament.id,
-                              player.id,
-                            )
-                          }}</span
-                        >
+                          <span
+                            v-if="
+                              getAcceptedBattleOpponentName(
+                                ongoingTournament.id,
+                                player.id,
+                              )
+                            "
+                            class="ml-1 inline-flex animate-pulse align-middle text-sm"
+                            :title="
+                              isUnilateralChallengePair(
+                                ongoingTournament.id,
+                                player.id,
+                              )
+                                ? `Bạn đã né ${getAcceptedBattleOpponentName(ongoingTournament.id, player.id)}`
+                                : `Đang Battle với ${getAcceptedBattleOpponentName(ongoingTournament.id, player.id)}`
+                            "
+                            >{{
+                              isUnilateralChallengePair(
+                                ongoingTournament.id,
+                                player.id,
+                              )
+                                ? "🏃"
+                                : "⚔️"
+                            }}
+                            {{
+                              getAcceptedBattlePairNumber(
+                                ongoingTournament.id,
+                                player.id,
+                              )
+                            }}</span
+                          >
                         <span
                           v-if="
                             isPlayerWithWater(ongoingTournament.id, player.id)
@@ -1916,7 +1930,14 @@
                                     ? 'cursor-pointer'
                                     : 'cursor-default'
                                 "
-                                title="Đang thách đấu"
+                                :title="
+                                  isUnilateralChallengePair(
+                                    ongoingTournament.id,
+                                    player.id,
+                                  )
+                                    ? `Bạn đã né ${getAcceptedBattleOpponentName(ongoingTournament.id, player.id) ?? 'cầu thủ này'}`
+                                    : 'Đang thách đấu'
+                                "
                                 @click="
                                   isCurrentUsersAcceptedChallenge(
                                     ongoingTournament.id,
@@ -1928,7 +1949,14 @@
                                   )
                                 "
                               >
-                                ⚔️
+                                {{
+                                  isUnilateralChallengePair(
+                                    ongoingTournament.id,
+                                    player.id,
+                                  )
+                                    ? "🏃"
+                                    : "⚔️"
+                                }}
                               </button>
                             </div>
                             <div
@@ -2366,7 +2394,14 @@
                               ? 'cursor-pointer'
                               : 'cursor-default'
                           "
-                          title="Đang thách đấu"
+                          :title="
+                            isUnilateralChallengePair(
+                              ongoingTournament.id,
+                              player.id,
+                            )
+                              ? `Bạn đã né ${getAcceptedBattleOpponentName(ongoingTournament.id, player.id) ?? 'cầu thủ này'}`
+                              : 'Đang thách đấu'
+                          "
                           @click="
                             isCurrentUsersAcceptedChallenge(
                               ongoingTournament.id,
@@ -2375,7 +2410,14 @@
                             openChallengeModal(ongoingTournament.id, player)
                           "
                         >
-                          ⚔️
+                          {{
+                            isUnilateralChallengePair(
+                              ongoingTournament.id,
+                              player.id,
+                            )
+                              ? "🏃"
+                              : "⚔️"
+                          }}
                         </button>
                       </div>
                       <div
@@ -2980,12 +3022,26 @@
                                 "
                                 type="button"
                                 class="ml-1 inline-flex shrink-0 animate-pulse align-middle text-sm"
-                                :title="`Đã Battle với ${getAcceptedBattleOpponentName(tournament.id, player.id)}`"
+                                :title="
+                                  isUnilateralChallengePair(
+                                    tournament.id,
+                                    player.id,
+                                  )
+                                    ? `Bạn đã né ${getAcceptedBattleOpponentName(tournament.id, player.id)}`
+                                    : `Đã Battle với ${getAcceptedBattleOpponentName(tournament.id, player.id)}`
+                                "
                                 @click="
                                   openChallengeBattleDetailsModal(tournament)
                                 "
                               >
-                                ⚔️
+                                {{
+                                  isUnilateralChallengePair(
+                                    tournament.id,
+                                    player.id,
+                                  )
+                                    ? "🏃"
+                                    : "⚔️"
+                                }}
                                 {{
                                   getAcceptedBattlePairNumber(
                                     tournament.id,
@@ -6639,7 +6695,15 @@
   >
     <div class="w-full max-w-md rounded-xl bg-white shadow-xl">
       <div class="border-b p-5">
-        <h3 class="text-lg font-semibold text-primary-700">⚔️ Thách đấu</h3>
+        <h3 class="text-lg font-semibold text-primary-700">
+          {{
+            challengeUnilateral
+              ? "🏃 Né cầu thủ"
+              : challengeReceived
+                ? "⚔️ Thách đấu"
+                : "⚔️ Thách đấu"
+          }}
+        </h3>
         <p class="mt-1 text-sm text-gray-600">{{ challengeTarget?.name }}</p>
       </div>
       <div class="space-y-2 p-5 text-sm leading-6 text-gray-700">
@@ -6648,9 +6712,11 @@
           class="font-semibold text-amber-700"
         >
           {{
-            challengeAccepted
-              ? "Đang thách đấu."
-              : "Đang thách đấu — chờ đối thủ chấp nhận lời mời."
+            challengeUnilateral
+              ? "Bạn đã chọn Né cầu thủ này. Đối thủ không biết và sẽ không bị trừ tiền."
+              : challengeAccepted
+                ? "Đang thách đấu."
+                : "Đang thách đấu — chờ đối thủ chấp nhận lời mời."
           }}
         </p>
         <p class="font-semibold">Luật thách đấu</p>
@@ -6662,12 +6728,24 @@
           Hai cầu thủ thách đấu sẽ luôn được xếp ở hai đội khác nhau khi chia
           đội.
         </p>
-        <p>
+        <p v-if="challengeUnilateral">
+          Khi trận đấu kết thúc, bạn bị trừ cố định 10.000 ₫ vì đã chọn Né cầu
+          thủ. Đối thủ không bị trừ và không được thông báo.
+        </p>
+        <p v-else>
           Khi trận đấu kết thúc, cầu thủ thuộc đội có điểm cao hơn thắng: người
           thắng +10.000 ₫, người thua -10.000 ₫.
         </p>
+        <p
+          v-if="!challengeReceived && !challengePendingOutgoing && !challengeAccepted"
+          class="rounded-lg bg-gray-50 p-3 text-gray-600"
+        >
+          <span class="font-semibold text-gray-800">Đơn phương thách đấu:</span>
+          đối thủ không cần chấp nhận và không biết bạn đã chọn họ. Bạn bị trừ
+          cố định 10.000 ₫ khi kết thúc giải, đối thủ không bị ảnh hưởng tiền.
+        </p>
       </div>
-      <div class="flex justify-end gap-3 border-t p-4">
+      <div class="flex flex-wrap justify-end gap-3 border-t p-4">
         <button
           class="btn-secondary"
           :disabled="challengeSaving"
@@ -6684,6 +6762,14 @@
         >
           Hủy lời mời</button
         ><button
+          v-if="!challengePendingOutgoing && !challengeAccepted && !challengeReceived"
+          class="btn-secondary border-amber-300 text-amber-700"
+          :disabled="challengeSaving"
+          @click="submitUnilateralChallenge"
+        >
+          {{ challengeSaving ? "Đang xử lý..." : "Đơn phương thách đấu" }}
+        </button>
+        <button
           v-if="!challengePendingOutgoing && !challengeAccepted"
           class="btn-primary"
           :disabled="challengeSaving"
@@ -7503,6 +7589,8 @@ const challengeId = ref<string | null>(null);
 const challengeReceived = ref(false);
 const challengePendingOutgoing = ref(false);
 const challengeAccepted = ref(false);
+/** The viewer is the requester of a one-sided "Né cầu thủ" pairing. */
+const challengeUnilateral = ref(false);
 const challengeSaving = ref(false);
 const showFriendInviteModal = ref(false);
 const friendInviteTarget = ref<any | null>(null);
@@ -9988,10 +10076,30 @@ const getAcceptedBattleOpponentName = (
   const playerDetail = details.find((item: any) => item.playerId === playerId);
   const challenge = playerDetail?.challenge;
   if (challenge?.status !== "ACCEPTED") return null;
+  // "Né cầu thủ" is private to its requester, so other viewers must not see the
+  // battle badge reveal who was dodged.
+  if (challenge.isUnilateral && getCurrentPlayerId() !== playerId) return null;
 
   return (
     details.find((item: any) => item.playerId === challenge.opponentPlayerId)
       ?.player?.name || "đối thủ"
+  );
+};
+/**
+ * Whether the viewer is the requester of a one-sided "Né cầu thủ" pairing.
+ *
+ * The API only returns a unilateral challenge to its requester, so this never
+ * becomes true for the target; the label is therefore safe to show.
+ */
+const isUnilateralChallengePair = (
+  tournamentId: string,
+  playerId: string,
+): boolean => {
+  const details = attendanceDetailsMap.value.get(tournamentId) || [];
+  const playerDetail = details.find((item: any) => item.playerId === playerId);
+  return Boolean(
+    playerDetail?.challenge?.status === "ACCEPTED" &&
+    playerDetail.challenge.isUnilateral,
   );
 };
 const getAcceptedBattlePairNumber = (
@@ -10003,7 +10111,10 @@ const getAcceptedBattlePairNumber = (
     new Set(
       details.flatMap((detail: any) =>
         detail.challenge?.status === "ACCEPTED" &&
-        detail.challenge?.opponentPlayerId
+        detail.challenge?.opponentPlayerId &&
+        // Hide a unilateral pair from everyone except its requester.
+        (!detail.challenge.isUnilateral ||
+          getCurrentPlayerId() === detail.playerId)
           ? [
               [detail.playerId, detail.challenge.opponentPlayerId]
                 .sort()
@@ -10161,6 +10272,7 @@ const openChallengeModal = (tournamentId: string, player: any): void => {
     tournamentId,
     player,
   );
+  challengeUnilateral.value = isUnilateralChallengePair(tournamentId, player.id);
   showChallengeModal.value = true;
 };
 
@@ -10197,6 +10309,33 @@ const submitChallenge = async (): Promise<void> => {
       error.response?.data?.error ||
         error.message ||
         "Không thể cập nhật lời mời thách đấu",
+    );
+  } finally {
+    challengeSaving.value = false;
+  }
+};
+
+const submitUnilateralChallenge = async (): Promise<void> => {
+  if (
+    !challengeTournamentId.value ||
+    !challengeTarget.value ||
+    challengeSaving.value
+  )
+    return;
+  try {
+    challengeSaving.value = true;
+    const response = await apiClient.createUnilateralTournamentChallenge(
+      challengeTournamentId.value,
+      challengeTarget.value.id,
+    );
+    if (!response.success)
+      throw new Error(response.error || "Không thể tạo Né cầu thủ");
+    showChallengeModal.value = false;
+    await fetchAttendanceDetails(challengeTournamentId.value);
+    toast.success("Đã né cầu thủ (bị trừ 10.000 ₫ khi kết thúc giải)");
+  } catch (error: any) {
+    toast.error(
+      error.response?.data?.error || error.message || "Không thể tạo Né cầu thủ",
     );
   } finally {
     challengeSaving.value = false;
@@ -10433,13 +10572,20 @@ const challengeBattlePairs = computed(() => {
 
     const firstScore = firstTeam.score || 0;
     const secondScore = secondTeam.score || 0;
-    const firstAmount =
-      firstScore === secondScore
+    /*
+     * A "Né cầu thủ" pair only exists on the requester's side, so `detail` is
+     * always the requester here. Its fee is fixed at -10.000 and the target is
+     * unaffected, instead of the usual win/lose stake.
+     */
+    const isUnilateral = Boolean(challenge.isUnilateral);
+    const firstAmount = isUnilateral
+      ? -10000
+      : firstScore === secondScore
         ? 0
         : firstScore > secondScore
           ? 10000
           : -10000;
-    const secondAmount = -firstAmount;
+    const secondAmount = isUnilateral ? 0 : -firstAmount;
     return [
       {
         id: pairId,
@@ -10455,8 +10601,10 @@ const challengeBattlePairs = computed(() => {
           score: secondScore,
           amount: secondAmount,
         },
-        result:
-          firstScore === secondScore
+        isUnilateral,
+        result: isUnilateral
+          ? `${detail.player.name} né cầu thủ`
+          : firstScore === secondScore
             ? "Hòa"
             : firstScore > secondScore
               ? `${detail.player.name} thắng`

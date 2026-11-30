@@ -8,6 +8,7 @@ import {
   hasNonNegativeAvailableBalance,
 } from '../lib/tournamentRules';
 import { runAutoRegistration } from '../services/autoRegistration';
+import { buildChallengeViews } from '../lib/unilateralChallenge';
 
 const router = Router();
 
@@ -672,7 +673,7 @@ router.get('/:id/attendance-details', authenticate, async (req: AuthenticatedReq
       }),
       prisma.tournamentChallenge.findMany({
         where: { tournamentId, status: { in: ['PENDING', 'ACCEPTED'] } },
-        select: { id: true, requesterPlayerId: true, targetPlayerId: true, status: true },
+        select: { id: true, requesterPlayerId: true, targetPlayerId: true, status: true, isUnilateral: true },
       }),
       prisma.tournamentFriendInvite.findMany({
         where: { tournamentId, status: { in: ['PENDING', 'ACCEPTED'] } },
@@ -688,11 +689,9 @@ router.get('/:id/attendance-details', authenticate, async (req: AuthenticatedReq
         .map((request, index) => [request.requesterPlayerId, index + 1]),
     );
     const swappedWithByPlayerId = new Map<string, string>();
-    const challengeByPlayerId = new Map<string, { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' }>();
-    for (const challenge of challenges) {
-      challengeByPlayerId.set(challenge.requesterPlayerId, { id: challenge.id, status: challenge.status, opponentPlayerId: challenge.targetPlayerId, direction: 'SENT' });
-      challengeByPlayerId.set(challenge.targetPlayerId, { id: challenge.id, status: challenge.status, opponentPlayerId: challenge.requesterPlayerId, direction: 'RECEIVED' });
-    }
+    const challengeByPlayerId = buildChallengeViews(challenges, req.user?.id
+      ? (await prisma.user.findUnique({ where: { id: req.user.id }, select: { playerId: true } }))?.playerId ?? null
+      : null);
     const friendInviteByPlayerId = new Map<string, { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' }>();
     for (const invite of friendInvites) {
       friendInviteByPlayerId.set(invite.requesterPlayerId, { id: invite.id, status: invite.status, opponentPlayerId: invite.targetPlayerId, direction: 'SENT' });

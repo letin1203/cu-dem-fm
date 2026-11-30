@@ -156,6 +156,37 @@ describe('calculateSettlementLines', () => {
     expect(lines.some((line) => line.description.startsWith('Battle'))).toBe(false);
   });
 
+  it('charges a fixed fee to the requester of a unilateral challenge', () => {
+    const lines = calculateSettlementLines(
+      player({ id: 'p1' }),
+      attendance(),
+      context({
+        challengeOpponentByPlayerId: new Map([['p1', 'p2']]),
+        unilateralChallengeRequesterIds: new Set(['p1']),
+        unilateralChallengeTargetIds: new Set(['p2']),
+        teamByPlayerId: new Map([['p1', team('team-a', 3)], ['p2', team('team-b', 1)]]),
+      }),
+    );
+    expect(lines).toContainEqual({ description: 'Né cầu thủ', amount: -10_000 });
+    // The requester gets no win bonus, even though their team scored higher.
+    expect(lines.some((line) => line.description.startsWith('Battle'))).toBe(false);
+  });
+
+  it('leaves the unilateral challenge target with no battle money', () => {
+    const lines = calculateSettlementLines(
+      player({ id: 'p2' }),
+      attendance(),
+      context({
+        challengeOpponentByPlayerId: new Map([['p2', 'p1']]),
+        unilateralChallengeRequesterIds: new Set(['p1']),
+        unilateralChallengeTargetIds: new Set(['p2']),
+        teamByPlayerId: new Map([['p1', team('team-a', 3)], ['p2', team('team-b', 1)]]),
+      }),
+    );
+    expect(lines.some((line) => line.description.startsWith('Battle'))).toBe(false);
+    expect(lines.some((line) => line.description === 'Né cầu thủ')).toBe(false);
+  });
+
   it('settles every matched deadmatch', () => {
     const lines = calculateSettlementLines(
       player(),

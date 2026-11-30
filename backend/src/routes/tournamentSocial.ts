@@ -387,7 +387,19 @@ router.post('/:id/challenges', authenticate, async (req: AuthenticatedRequest, r
       prisma.tournamentChallenge.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: bothPlayers } }),
       prisma.tournamentFriendInvite.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: bothPlayers } }),
     ]);
-    if (active) { res.status(400).json({ success: false, error: 'Một trong hai cầu thủ đã có lời mời thách đấu' }); return; }
+    if (active) {
+      // A unilateral challenge is invisible to its target. When the target is the
+      // one blocked, answer neutrally instead of confirming that a challenge
+      // involving them exists.
+      const hiddenFromTarget = active.isUnilateral && active.targetPlayerId === user.playerId;
+      res.status(400).json({
+        success: false,
+        error: hiddenFromTarget
+          ? 'Không thể gửi lời mời thách đấu lúc này'
+          : 'Một trong hai cầu thủ đã có lời mời thách đấu',
+      });
+      return;
+    }
     // Challenges and friend invites are mutually exclusive in both directions:
     // the split rules would otherwise demand the same player be placed on the
     // same team and on a different team at once.
@@ -420,7 +432,7 @@ router.post('/:id/challenges', authenticate, async (req: AuthenticatedRequest, r
     const challenge = previousChallenge
       ? await prisma.tournamentChallenge.update({
           where: { id: previousChallenge.id },
-          data: { status: 'PENDING', createdAt: new Date(), respondedAt: null },
+          data: { status: 'PENDING', isUnilateral: false, createdAt: new Date(), respondedAt: null },
         })
       : await prisma.tournamentChallenge.create({
           data: { tournamentId: tournament.id, requesterPlayerId: user.playerId, targetPlayerId },
@@ -429,6 +441,92 @@ router.post('/:id/challenges', authenticate, async (req: AuthenticatedRequest, r
   } catch (error) {
     console.error('Create challenge error:', error);
     res.status(500).json({ success: false, error: 'Không thể gửi lời mời thách đấu' });
+  }
+});
+
+/**
+ * Create a one-sided "Ne cau thu" challenge.
+ *
+ * The requester forces the pair without the target's consent, so the row is
+ * created already ACCEPTED and the team split separates the two. The requester
+ * pays BATTLE_STAKE at settlement while the target has no money change and must
+ * not learn about the challenge, so it is never surfaced to them.
+ *
+ * The same tier/field eligibility as a normal challenge still applies: a battle
+ * is only meaningful when both players are on the pitch and comparable.
+ */
+router.post('/:id/challenges/unilateral', authenticate, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const targetPlayerId = typeof req.body?.targetPlayerId === 'string' ? req.body.targetPlayerId : '';
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { playerId: true } });
+    if (!user?.playerId || !targetPlayerId || targetPlayerId === user.playerId) { res.status(400).json({ success: false, error: 'Lời mời thách đấu không hợp lệ' }); return; }
+    const tournament = await prisma.tournament.findUnique({ where: { id: req.params.id }, select: { id: true, status: true, teams: { select: { teamId: true } } } });
+    if (!tournament || tournament.status !== 'UPCOMING' || tournament.teams.length) { res.status(400).json({ success: false, error: 'Chỉ có thể thách đấu trước khi chia đội' }); return; }
+    const [requester, target, requesterAttendance, targetAttendance] = await Promise.all([
+      prisma.player.findUnique({ where: { id: user.playerId }, select: { id: true, tier: true } }),
+      prisma.player.findUnique({ where: { id: targetPlayerId }, select: { id: true, tier: true } }),
+      prisma.tournamentPlayerAttendance.findUnique({ where: { tournamentId_playerId: { tournamentId: tournament.id, playerId: user.playerId } } }),
+      prisma.tournamentPlayerAttendance.findUnique({ where: { tournamentId_playerId: { tournamentId: tournament.id, playerId: targetPlayerId } } }),
+    ]);
+    const shareAField = requesterAttendance?.status === 'ATTEND' && targetAttendance?.status === 'ATTEND' && ((requesterAttendance.field5 && targetAttendance.field5) || (requesterAttendance.field7 && targetAttendance.field7));
+    const getChallengeTierGroup = (tier: number): 'TIER_1_2' | 'TIER_3_6' | null =>
+      tier >= 1 && tier <= 2 ? 'TIER_1_2' : tier >= 3 && tier <= 6 ? 'TIER_3_6' : null;
+    const requesterTierGroup = requester ? getChallengeTierGroup(requester.tier) : null;
+    const targetTierGroup = target ? getChallengeTierGroup(target.tier) : null;
+    if (!requester || !target || !requesterTierGroup || requesterTierGroup !== targetTierGroup || !shareAField) { res.status(400).json({ success: false, error: 'Hai cầu thủ phải cùng nhóm Tier (Tier 1–2 hoặc Tier 3–6) và cùng đăng ký ít nhất một sân' }); return; }
+    // A pair already committed to a normal challenge or a friend pair cannot be
+    // split again, so a unilateral challenge is refused in that case.
+    const bothPlayers = [{ requesterPlayerId: user.playerId }, { targetPlayerId: user.playerId }, { requesterPlayerId: targetPlayerId }, { targetPlayerId: targetPlayerId }];
+    const [activeChallenge, activeFriendInvite] = await Promise.all([
+      prisma.tournamentChallenge.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: bothPlayers } }),
+      prisma.tournamentFriendInvite.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: bothPlayers } }),
+    ]);
+    // A unilateral challenge is invisible to its target, so a blocked target must
+    // get a neutral message that does not hint the pair exists. Other conflicts
+    // keep the specific wording.
+    if (activeChallenge) {
+      const hiddenFromTarget = activeChallenge.isUnilateral && activeChallenge.targetPlayerId === user.playerId;
+      res.status(400).json({
+        success: false,
+        error: hiddenFromTarget
+          ? 'Không thể gửi lời mời thách đấu lúc này'
+          : 'Một trong hai cầu thủ đã có lời mời thách đấu',
+      });
+      return;
+    }
+    if (activeFriendInvite) { res.status(400).json({ success: false, error: 'Một trong hai cầu thủ đang có Rủ bạn' }); return; }
+
+    const previousChallenge = await prisma.tournamentChallenge.findUnique({
+      where: {
+        tournamentId_requesterPlayerId_targetPlayerId: {
+          tournamentId: tournament.id,
+          requesterPlayerId: user.playerId,
+          targetPlayerId,
+        },
+      },
+    });
+    // A unilateral challenge does not need consent, so the target's earlier
+    // decline does not block it, but the requester's own row must be reused
+    // because the unique key is per pair.
+    const challenge = previousChallenge
+      ? await prisma.tournamentChallenge.update({
+          where: { id: previousChallenge.id },
+          data: { status: 'ACCEPTED', isUnilateral: true, createdAt: new Date(), respondedAt: new Date() },
+        })
+      : await prisma.tournamentChallenge.create({
+          data: {
+            tournamentId: tournament.id,
+            requesterPlayerId: user.playerId,
+            targetPlayerId,
+            status: 'ACCEPTED',
+            isUnilateral: true,
+            respondedAt: new Date(),
+          },
+        });
+    res.json({ success: true, data: challenge });
+  } catch (error) {
+    console.error('Create unilateral challenge error:', error);
+    res.status(500).json({ success: false, error: 'Không thể tạo Né cầu thủ' });
   }
 });
 
@@ -448,7 +546,21 @@ router.delete('/:id/challenges', authenticate, async (req: AuthenticatedRequest,
     res.json({ success: true });
     return;
   }
-  await prisma.tournamentChallenge.updateMany({ where: { tournamentId: req.params.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: [{ requesterPlayerId: user.playerId }, { targetPlayerId: user.playerId }] }, data: { status: 'CANCELLED', respondedAt: new Date() } });
+  // A one-sided "Ne cau thu" challenge belongs only to its requester: the target
+  // must not be able to cancel (or even learn about) it through this endpoint.
+  await prisma.tournamentChallenge.updateMany({
+    where: {
+      tournamentId: req.params.id,
+      status: { in: ['PENDING', 'ACCEPTED'] },
+      OR: [
+        { requesterPlayerId: user.playerId },
+        // The target may only cancel a challenge they knowingly accepted, i.e.
+        // a normal two-sided one.
+        { targetPlayerId: user.playerId, isUnilateral: false },
+      ],
+    },
+    data: { status: 'CANCELLED', respondedAt: new Date() },
+  });
   res.json({ success: true });
 });
 
@@ -491,7 +603,18 @@ router.post('/:id/friend-invites', authenticate, async (req: AuthenticatedReques
     ]);
     const sharedField = requesterAttendance?.status === 'ATTEND' && targetAttendance?.status === 'ATTEND' && ((requesterAttendance.field5 && targetAttendance.field5) || (requesterAttendance.field7 && targetAttendance.field7));
     if (!requester || !target || !sharedField || requester.tier < 1 || requester.tier > 6 || target.tier < 1 || target.tier > 6 || (requester.tier <= 2 && target.tier <= 2)) { res.status(400).json({ success: false, error: 'Chỉ rủ được cầu thủ đăng ký chung sân; Tier 1–2 không rủ nhau' }); return; }
-    if (activeChallenge || activeInvite) { res.status(400).json({ success: false, error: 'Một trong hai cầu thủ đang có Thách đấu hoặc Rủ bạn' }); return; }
+    if (activeChallenge || activeInvite) {
+      // A friend invite must hide a unilateral challenge aimed at this player,
+      // otherwise the generic error would confirm they are being dodged.
+      const hiddenFromTarget = activeChallenge?.isUnilateral && activeChallenge.targetPlayerId === user.playerId;
+      res.status(400).json({
+        success: false,
+        error: hiddenFromTarget
+          ? 'Không thể gửi lời mời rủ bạn lúc này'
+          : 'Một trong hai cầu thủ đang có Thách đấu hoặc Rủ bạn',
+      });
+      return;
+    }
     const isOwnFriend = target.friendOwnerId === req.user!.id;
     const invite = await prisma.tournamentFriendInvite.create({ data: { tournamentId: tournament.id, requesterPlayerId: user.playerId, targetPlayerId, status: isOwnFriend ? 'ACCEPTED' : 'PENDING', respondedAt: isOwnFriend ? new Date() : null } });
     res.json({ success: true, data: invite });

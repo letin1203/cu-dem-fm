@@ -432,6 +432,14 @@ class ApiClient {
     return this.post(`/tournaments/${tournamentId}/challenges`, { targetPlayerId });
   }
 
+  /**
+   * One-sided "Ne cau thu" challenge: no consent from the target, the requester
+   * pays a fixed 10.000 fee at settlement and the target is unaffected.
+   */
+  async createUnilateralTournamentChallenge(tournamentId: string, targetPlayerId: string) {
+    return this.post(`/tournaments/${tournamentId}/challenges/unilateral`, { targetPlayerId });
+  }
+
   async cancelTournamentChallenge(tournamentId: string) {
     return this.delete(`/tournaments/${tournamentId}/challenges`);
   }

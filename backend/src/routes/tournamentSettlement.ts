@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { updateTournamentScoresSchema } from '../schemas/validation';
+import { buildChallengeSettlementMaps } from '../lib/unilateralChallenge';
 import { authenticate, authorize, AuthenticatedRequest } from '../middleware/auth';
 import {
   calculateCostPerPlayer,
@@ -196,11 +197,10 @@ router.put('/:id/end', authenticate, authorize(['ADMIN', 'MOD']), async (req: Au
       prisma.tournamentFriendInvite.findMany({ where: { tournamentId: id, status: 'ACCEPTED' }, include: { requester: { include: { user: { select: { id: true } } } }, target: { select: { friendOwnerId: true } } } }),
       prisma.tournamentDeadmatchEntry.findMany({ where: { tournamentId: id, status: 'MATCHED' } }),
     ]);
-    const challengeOpponentByPlayerId = new Map<string, string>();
-    for (const challenge of acceptedChallenges) {
-      challengeOpponentByPlayerId.set(challenge.requesterPlayerId, challenge.targetPlayerId);
-      challengeOpponentByPlayerId.set(challenge.targetPlayerId, challenge.requesterPlayerId);
-    }
+    const { challengeOpponentByPlayerId, unilateralRequesterIds, unilateralTargetIds } =
+      buildChallengeSettlementMaps(acceptedChallenges);
+    const unilateralChallengeRequesterIds = unilateralRequesterIds;
+    const unilateralChallengeTargetIds = unilateralTargetIds;
     const invitedFriendPenaltyByPlayerId = new Map<string, number>();
     acceptedFriendInvites.forEach((invite) => {
       const requesterOwnsTarget = invite.target.friendOwnerId && invite.target.friendOwnerId === invite.requester.user?.id;
@@ -246,6 +246,8 @@ router.put('/:id/end', authenticate, authorize(['ADMIN', 'MOD']), async (req: Au
       cancelledGkDiscountPlayerIds,
       invitedFriendPenaltyByPlayerId,
       challengeOpponentByPlayerId,
+      unilateralChallengeRequesterIds,
+      unilateralChallengeTargetIds,
       teamByPlayerId,
       teamById,
       deadmatchesByPlayerId,

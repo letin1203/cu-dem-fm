@@ -689,9 +689,21 @@ router.get('/:id/attendance-details', authenticate, async (req: AuthenticatedReq
         .map((request, index) => [request.requesterPlayerId, index + 1]),
     );
     const swappedWithByPlayerId = new Map<string, string>();
-    const challengeByPlayerId = buildChallengeViews(challenges, req.user?.id
+    const viewerPlayerId = req.user?.id
       ? (await prisma.user.findUnique({ where: { id: req.user.id }, select: { playerId: true } }))?.playerId ?? null
-      : null);
+      : null;
+    const challengeByPlayerId = buildChallengeViews(challenges, viewerPlayerId);
+    /*
+     * A player may dodge only once per tournament, and cancelled dodges still
+     * count. The viewer is told only about their own usage so the button can be
+     * disabled; revealing other players' usage would leak who dodged whom.
+     */
+    const viewerHasDodged = viewerPlayerId
+      ? Boolean(await prisma.tournamentChallenge.findFirst({
+          where: { tournamentId, isUnilateral: true, requesterPlayerId: viewerPlayerId },
+          select: { id: true },
+        }))
+      : false;
     const friendInviteByPlayerId = new Map<string, { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' }>();
     for (const invite of friendInvites) {
       friendInviteByPlayerId.set(invite.requesterPlayerId, { id: invite.id, status: invite.status, opponentPlayerId: invite.targetPlayerId, direction: 'SENT' });
@@ -739,6 +751,7 @@ router.get('/:id/attendance-details', authenticate, async (req: AuthenticatedReq
     res.json({
       success: true,
       data: attendanceDetails,
+      meta: { viewerHasDodged },
     });
   } catch (error) {
     console.error('Get attendance details error:', error);

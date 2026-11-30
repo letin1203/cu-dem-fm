@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { buildChallengeSettlementMaps, buildChallengeViews } from './unilateralChallenge';
+﻿import { describe, expect, it } from 'vitest';
+import { buildChallengeSettlementMaps, buildChallengeViews, checkUnilateralLimits } from './unilateralChallenge';
 
 const normal = { id: 'c1', requesterPlayerId: 'p1', targetPlayerId: 'p2', status: 'ACCEPTED', isUnilateral: false };
 const unilateral = { id: 'c2', requesterPlayerId: 'p3', targetPlayerId: 'p4', status: 'ACCEPTED', isUnilateral: true };
@@ -51,3 +51,50 @@ describe('buildChallengeSettlementMaps', () => {
     expect(result.unilateralRequesterIds.has('p3')).toBe(true);
   });
 });
+
+describe('checkUnilateralLimits', () => {
+  const dodged = (requester: string, target: string, status = 'ACCEPTED') => ({
+    requesterPlayerId: requester,
+    targetPlayerId: target,
+    status,
+    isUnilateral: true,
+  });
+
+  it('allows a first dodge', () => {
+    expect(checkUnilateralLimits([], 'p1', 'p2')).toBeNull();
+  });
+
+  it('blocks a player who already dodged someone', () => {
+    expect(checkUnilateralLimits([dodged('p1', 'p9')], 'p1', 'p2')).toBe('REQUESTER_USED');
+  });
+
+  it('blocks a second person from dodging the same target', () => {
+    expect(checkUnilateralLimits([dodged('p9', 'p2')], 'p1', 'p2')).toBe('TARGET_DODGED');
+  });
+
+  it('counts a cancelled dodge, so cancelling cannot refund the use', () => {
+    expect(checkUnilateralLimits([dodged('p1', 'p9', 'CANCELLED')], 'p1', 'p2')).toBe('REQUESTER_USED');
+    expect(checkUnilateralLimits([dodged('p9', 'p2', 'CANCELLED')], 'p1', 'p2')).toBe('TARGET_DODGED');
+  });
+
+  it('lets a dodged player dodge someone else (the quotas are independent)', () => {
+    expect(checkUnilateralLimits([dodged('p9', 'p1')], 'p1', 'p2')).toBeNull();
+  });
+
+  it('ignores normal challenges', () => {
+    expect(
+      checkUnilateralLimits(
+        [{ requesterPlayerId: 'p1', targetPlayerId: 'p2', status: 'ACCEPTED', isUnilateral: false }],
+        'p1',
+        'p2',
+      ),
+    ).toBeNull();
+  });
+
+  it('reports the requester violation first when both sides are used', () => {
+    expect(
+      checkUnilateralLimits([dodged('p1', 'p3'), dodged('p4', 'p2')], 'p1', 'p2'),
+    ).toBe('REQUESTER_USED');
+  });
+});
+

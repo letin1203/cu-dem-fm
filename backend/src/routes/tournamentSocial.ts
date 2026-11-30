@@ -10,6 +10,7 @@ import {
   orderSwapQueue,
   swapQueueBlockMessage,
 } from '../services/swapQueue';
+import { checkUnilateralLimits } from '../lib/unilateralChallenge';
 
 const router = Router();
 
@@ -477,6 +478,30 @@ router.post('/:id/challenges/unilateral', authenticate, async (req: Authenticate
     // A pair already committed to a normal challenge or a friend pair cannot be
     // split again, so a unilateral challenge is refused in that case.
     const bothPlayers = [{ requesterPlayerId: user.playerId }, { targetPlayerId: user.playerId }, { requesterPlayerId: targetPlayerId }, { targetPlayerId: targetPlayerId }];
+
+    /*
+     * "Ne cau thu" is limited to one dodge per player and one dodged target per
+     * tournament. Checked before the generic active-pair guard so a spent quota
+     * is reported as such instead of as an unrelated "already has a challenge".
+     * Every unilateral row counts, including cancelled ones, so the limit cannot
+     * be bypassed by cancelling and starting over.
+     */
+    const unilateralRows = await prisma.tournamentChallenge.findMany({
+      where: { tournamentId: tournament.id, isUnilateral: true },
+      select: { requesterPlayerId: true, targetPlayerId: true, status: true, isUnilateral: true },
+    });
+    const limitViolation = checkUnilateralLimits(unilateralRows, user.playerId, targetPlayerId);
+    if (limitViolation === 'REQUESTER_USED') {
+      res.status(400).json({ success: false, error: 'Bạn đã dùng Né cầu thủ ở giải này rồi' });
+      return;
+    }
+    if (limitViolation === 'TARGET_DODGED') {
+      // Saying the target was already dodged would reveal to this requester that
+      // someone else picked them, which is exactly what the feature hides.
+      res.status(400).json({ success: false, error: 'Không thể chọn Né cầu thủ này lúc này' });
+      return;
+    }
+
     const [activeChallenge, activeFriendInvite] = await Promise.all([
       prisma.tournamentChallenge.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: bothPlayers } }),
       prisma.tournamentFriendInvite.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: bothPlayers } }),

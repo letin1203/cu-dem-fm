@@ -13,6 +13,34 @@ export interface ChallengeRow {
   isUnilateral?: boolean | null;
 }
 
+export type UnilateralLimitViolation = 'REQUESTER_USED' | 'TARGET_DODGED';
+
+/**
+ * Enforce the per-tournament dodge quotas.
+ *
+ * Each player may dodge once and be dodged once, and the two quotas are
+ * independent: being dodged does not stop you from dodging someone else.
+ *
+ * Every unilateral row counts, whatever its status. A cancellation is not a
+ * refund in either direction: refunding the requester would let them dodge one
+ * opponent, cancel, then dodge another; refunding the target would silently
+ * reopen a slot and invite a second person onto the same victim.
+ */
+export const checkUnilateralLimits = (
+  existing: ReadonlyArray<ChallengeRow & { isUnilateral?: boolean | null }>,
+  requesterPlayerId: string,
+  targetPlayerId: string,
+): UnilateralLimitViolation | null => {
+  const unilateral = existing.filter((challenge) => challenge.isUnilateral);
+  if (unilateral.some((challenge) => challenge.requesterPlayerId === requesterPlayerId)) {
+    return 'REQUESTER_USED';
+  }
+  if (unilateral.some((challenge) => challenge.targetPlayerId === targetPlayerId)) {
+    return 'TARGET_DODGED';
+  }
+  return null;
+};
+
 export interface ChallengeView {
   id: string;
   status: string;

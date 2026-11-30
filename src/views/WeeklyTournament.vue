@@ -6764,10 +6764,21 @@
         ><button
           v-if="!challengePendingOutgoing && !challengeAccepted && !challengeReceived"
           class="btn-secondary border-amber-300 text-amber-700"
-          :disabled="challengeSaving"
+          :disabled="challengeSaving || hasUsedUnilateral"
+          :title="
+            hasUsedUnilateral
+              ? 'Bạn đã dùng Né cầu thủ ở giải này rồi'
+              : 'Đơn phương thách đấu'
+          "
           @click="submitUnilateralChallenge"
         >
-          {{ challengeSaving ? "Đang xử lý..." : "Đơn phương thách đấu" }}
+          {{
+            challengeSaving
+              ? "Đang xử lý..."
+              : hasUsedUnilateral
+                ? "Đã dùng Né cầu thủ"
+                : "Đơn phương thách đấu"
+          }}
         </button>
         <button
           v-if="!challengePendingOutgoing && !challengeAccepted"
@@ -7592,6 +7603,12 @@ const challengeAccepted = ref(false);
 /** The viewer is the requester of a one-sided "Né cầu thủ" pairing. */
 const challengeUnilateral = ref(false);
 const challengeSaving = ref(false);
+/** The viewer already spent the one "Né cầu thủ" use of this tournament. */
+const hasUsedUnilateral = computed(() =>
+  challengeTournamentId.value
+    ? dodgedTournamentIds.value.has(challengeTournamentId.value)
+    : false,
+);
 const showFriendInviteModal = ref(false);
 const friendInviteTarget = ref<any | null>(null);
 const friendInviteTournamentId = ref<string | null>(null);
@@ -7672,6 +7689,13 @@ const attendanceModalData = ref<TournamentAttendanceDetails[]>([]);
 const attendanceDetailsMap = ref<Map<string, TournamentAttendanceDetails[]>>(
   new Map(),
 );
+/**
+ * Tournaments where the viewer already spent their one "Né cầu thủ" use.
+ *
+ * The server sends this per viewer because dodge usage is private; the button is
+ * disabled here only to avoid a guaranteed 400.
+ */
+const dodgedTournamentIds = ref<Set<string>>(new Set());
 const attendanceModalTitle = ref("");
 const attendanceModalType = ref<
   "attending" | "not-attending" | "betting" | "water" | "pending"
@@ -9579,6 +9603,13 @@ const fetchAttendanceDetails = async (
       if (updateAttendanceModal) attendanceModalData.value = response.data;
       // Store in map for betting count calculation
       attendanceDetailsMap.value.set(tournamentId, response.data);
+      // Only the viewer's own dodge usage is exposed, so the button can be
+      // disabled once they have spent it.
+      dodgedTournamentIds.value = new Set(
+        (response as any).meta?.viewerHasDodged
+          ? [...dodgedTournamentIds.value, tournamentId]
+          : [...dodgedTournamentIds.value].filter((id) => id !== tournamentId),
+      );
       const currentPlayerId = getCurrentPlayerId();
       const incomingChallenge = response.data.find(
         (attendance: any) =>

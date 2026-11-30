@@ -1859,7 +1859,32 @@
                                 "
                                 type="button"
                                 class="ml-1 inline-flex h-5 w-5 shrink-0 items-center justify-center text-sm leading-none"
-                                title="Rủ bạn"
+                                :class="
+                                  getFriendInvitePinState(
+                                    ongoingTournament.id,
+                                    player,
+                                  ) === 'INCOMING'
+                                    ? 'inline-flex h-5 w-5 shrink-0 animate-pulse items-center justify-center rounded-full bg-emerald-500 text-xs font-bold text-white'
+                                    : getFriendInvitePinState(
+                                          ongoingTournament.id,
+                                          player,
+                                        ) === 'OUTGOING'
+                                      ? 'animate-pulse'
+                                      : ''
+                                "
+                                :title="
+                                  getFriendInvitePinState(
+                                    ongoingTournament.id,
+                                    player,
+                                  ) === 'INCOMING'
+                                    ? 'Lời mời rủ bạn đang chờ bạn chấp nhận'
+                                    : getFriendInvitePinState(
+                                          ongoingTournament.id,
+                                          player,
+                                        ) === 'OUTGOING'
+                                      ? 'Đang chờ chấp nhận rủ bạn'
+                                      : 'Rủ bạn'
+                                "
                                 @click="
                                   openFriendInviteModal(
                                     ongoingTournament.id,
@@ -1867,7 +1892,14 @@
                                   )
                                 "
                               >
-                                🤝
+                                {{
+                                  getFriendInvitePinState(
+                                    ongoingTournament.id,
+                                    player,
+                                  ) === 'INCOMING'
+                                    ? "!"
+                                    : "🤝"
+                                }}
                               </button>
                               <button
                                 v-if="
@@ -2280,12 +2312,44 @@
                           "
                           type="button"
                           class="ml-1 inline-flex h-5 w-5 shrink-0 items-center justify-center text-sm leading-none"
-                          title="Rủ bạn"
+                          :class="
+                            getFriendInvitePinState(
+                              ongoingTournament.id,
+                              player,
+                            ) === 'INCOMING'
+                              ? 'inline-flex h-5 w-5 shrink-0 animate-pulse items-center justify-center rounded-full bg-emerald-500 text-xs font-bold text-white'
+                              : getFriendInvitePinState(
+                                    ongoingTournament.id,
+                                    player,
+                                  ) === 'OUTGOING'
+                                ? 'animate-pulse'
+                                : ''
+                          "
+                          :title="
+                            getFriendInvitePinState(
+                              ongoingTournament.id,
+                              player,
+                            ) === 'INCOMING'
+                              ? 'Lời mời rủ bạn đang chờ bạn chấp nhận'
+                              : getFriendInvitePinState(
+                                    ongoingTournament.id,
+                                    player,
+                                  ) === 'OUTGOING'
+                                ? 'Đang chờ chấp nhận rủ bạn'
+                                : 'Rủ bạn'
+                          "
                           @click="
                             openFriendInviteModal(ongoingTournament.id, player)
                           "
                         >
-                          🤝
+                          {{
+                            getFriendInvitePinState(
+                              ongoingTournament.id,
+                              player,
+                            ) === 'INCOMING'
+                              ? "!"
+                              : "🤝"
+                          }}
                         </button>
                         <button
                           v-if="
@@ -6645,6 +6709,15 @@
         <p class="mt-1 text-sm text-gray-600">{{ friendInviteTarget?.name }}</p>
       </div>
       <div class="space-y-2 p-5 text-sm leading-6 text-gray-700">
+        <p
+          v-if="friendInvitePendingOutgoing"
+          class="font-semibold text-amber-700"
+        >
+          Đang rủ bạn — chờ {{ friendInviteTarget?.name }} chấp nhận lời mời.
+        </p>
+        <p v-else-if="friendInviteReceived" class="font-semibold text-amber-700">
+          {{ friendInviteTarget?.name }} đã rủ bạn cùng đội.
+        </p>
         <p class="font-semibold">Luật rủ bạn</p>
         <p>
           Cầu thủ cùng đăng ký ít nhất một sân có thể rủ nhau. Tier 1–2 không
@@ -6654,9 +6727,21 @@
         <p>Kết thúc giải, cả hai cầu thủ bị trừ 10.000 ₫.</p>
       </div>
       <div class="flex justify-end gap-3 border-t p-4">
-        <button class="btn-secondary" @click="showFriendInviteModal = false">
+        <button
+          class="btn-secondary"
+          :disabled="friendInviteSaving"
+          @click="showFriendInviteModal = false"
+        >
           Đóng</button
         ><button
+          v-if="friendInviteReceived || friendInvitePendingOutgoing"
+          class="btn-secondary text-red-600"
+          :disabled="friendInviteSaving"
+          @click="cancelFriendInvite"
+        >
+          Hủy lời mời</button
+        ><button
+          v-if="!friendInvitePendingOutgoing"
           class="btn-primary"
           :disabled="friendInviteSaving"
           @click="submitFriendInvite"
@@ -7354,6 +7439,10 @@ import type {
 } from "../types";
 import { apiClient } from "../api/client";
 import { formatMoney } from "../utils/money";
+import {
+  canShowFriendInvitePin as sideGamesCanShowFriendInvitePin,
+  friendInvitePinState,
+} from "../utils/sideGames";
 import { usePinnedPoll } from "../composables/usePinnedPoll";
 import { useDeadmatches } from "../composables/useDeadmatches";
 import {
@@ -7418,8 +7507,10 @@ const showFriendInviteModal = ref(false);
 const friendInviteTarget = ref<any | null>(null);
 const friendInviteTournamentId = ref<string | null>(null);
 const friendInviteReceived = ref(false);
+const friendInvitePendingOutgoing = ref(false);
 const friendInviteSaving = ref(false);
 const autoOpenedIncomingChallengeIds = new Set<string>();
+const autoOpenedIncomingFriendInviteIds = new Set<string>();
 const showChallengeBattleDetailsModal = ref(false);
 const challengeBattleDetailsLoading = ref(false);
 const challengeBattleTournament = ref<Tournament | null>(null);
@@ -9418,6 +9509,39 @@ const fetchAttendanceDetails = async (
           challenge: incomingChallengeData,
         });
       }
+
+      // Friend invites need the same treatment: the receiver has no card of
+      // their own showing the invite, so open it once when it first arrives.
+      const incomingFriendInvite = response.data.find(
+        (attendance: any) =>
+          attendance.playerId === currentPlayerId &&
+          attendance.friendInvite?.direction === "RECEIVED" &&
+          attendance.friendInvite?.status === "PENDING",
+      );
+      const incomingFriendInviteData = incomingFriendInvite?.friendInvite;
+      const friendInviteKey = incomingFriendInviteData
+        ? `${tournamentId}:${incomingFriendInviteData.id}`
+        : null;
+      if (
+        incomingFriendInvite &&
+        incomingFriendInviteData &&
+        friendInviteKey &&
+        !showFriendInviteModal.value &&
+        !autoOpenedIncomingFriendInviteIds.has(friendInviteKey)
+      ) {
+        const requester = response.data.find(
+          (attendance: any) =>
+            attendance.playerId ===
+            incomingFriendInviteData.opponentPlayerId,
+        );
+        if (requester?.player) {
+          autoOpenedIncomingFriendInviteIds.add(friendInviteKey);
+          openFriendInviteModal(tournamentId, {
+            ...requester.player,
+            friendInvite: incomingFriendInviteData,
+          });
+        }
+      }
     }
   } catch (err: any) {
     console.error("Fetch attendance details error:", err);
@@ -9830,6 +9954,10 @@ const isPendingOutgoingChallengeTarget = (
     player.challenge?.status === "PENDING",
   );
 };
+// The recipient of a pending friend invite must still see something: the invite
+// is only visible on the requester's card, so the receiver needs the same icon
+// and a way to accept it. Without this both players fall through the "no active
+// invite" guard and nobody can act on the invite.
 const isCurrentUsersAcceptedChallenge = (
   tournamentId: string,
   player: any,
@@ -9925,17 +10053,24 @@ const canShowFriendInviteIcon = (
   const self: any = details.find(
     (item: any) => item.playerId === currentPlayerId,
   );
-  return Boolean(
-    currentPlayerId &&
-    player.id !== currentPlayerId &&
-    self?.status === "ATTEND" &&
-    (field === "FIELD_5" ? self.field5 : self.field7) &&
-    !self.challenge &&
-    !player.challenge &&
-    !self.friendInvite &&
-    !player.friendInvite &&
-    !(self.player.tier <= 2 && player.tier <= 2),
+  return sideGamesCanShowFriendInvitePin({
+    currentPlayerId,
+    field,
+    self,
+    selfTier: self?.player?.tier ?? 0,
+    player,
+  });
+};
+const getFriendInvitePinState = (
+  tournamentId: string,
+  player: any,
+): "INCOMING" | "OUTGOING" | "AVAILABLE" => {
+  const currentPlayerId = getCurrentPlayerId();
+  const details = attendanceDetailsMap.value.get(tournamentId) || [];
+  const self: any = details.find(
+    (item: any) => item.playerId === currentPlayerId,
   );
+  return friendInvitePinState({ currentPlayerId, self, player });
 };
 const openFriendInviteModal = (tournamentId: string, player: any): void => {
   if (hidesSideGames(getTournamentById(tournamentId))) return;
@@ -9947,7 +10082,27 @@ const openFriendInviteModal = (tournamentId: string, player: any): void => {
   friendInviteReceived.value =
     self?.friendInvite?.status === "PENDING" &&
     self.friendInvite?.direction === "RECEIVED";
+  friendInvitePendingOutgoing.value =
+    self?.friendInvite?.status === "PENDING" &&
+    self.friendInvite?.direction === "SENT";
   showFriendInviteModal.value = true;
+};
+const cancelFriendInvite = async (): Promise<void> => {
+  if (!friendInviteTournamentId.value || friendInviteSaving.value) return;
+  try {
+    friendInviteSaving.value = true;
+    await apiClient.delete(
+      `/tournaments/${friendInviteTournamentId.value}/friend-invites`,
+    );
+    showFriendInviteModal.value = false;
+    await fetchAttendanceDetails(friendInviteTournamentId.value, false);
+  } catch (error: any) {
+    toast.error(
+      error.response?.data?.error || "Không thể hủy lời mời rủ bạn",
+    );
+  } finally {
+    friendInviteSaving.value = false;
+  }
 };
 const submitFriendInvite = async (): Promise<void> => {
   if (!friendInviteTournamentId.value || !friendInviteTarget.value) return;

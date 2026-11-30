@@ -28,6 +28,7 @@ export interface TournamentAttendanceDetails {
   field7?: boolean
   notOnField?: boolean
   challenge?: { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' } | null
+  friendInvite?: { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' } | null
   registeredAt?: string | Date | null
   addedBy?: { username: string } | null
   tournamentId: string

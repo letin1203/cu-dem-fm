@@ -382,8 +382,16 @@ router.post('/:id/challenges', authenticate, async (req: AuthenticatedRequest, r
     const requesterTierGroup = requester ? getChallengeTierGroup(requester.tier) : null;
     const targetTierGroup = target ? getChallengeTierGroup(target.tier) : null;
     if (!requester || !target || !requesterTierGroup || requesterTierGroup !== targetTierGroup || !shareAField) { res.status(400).json({ success: false, error: 'Hai cầu thủ phải cùng nhóm Tier (Tier 1–2 hoặc Tier 3–6) và cùng đăng ký ít nhất một sân' }); return; }
-    const active = await prisma.tournamentChallenge.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: [{ requesterPlayerId: user.playerId }, { targetPlayerId: user.playerId }, { requesterPlayerId: targetPlayerId }, { targetPlayerId: targetPlayerId }] } });
+    const bothPlayers = [{ requesterPlayerId: user.playerId }, { targetPlayerId: user.playerId }, { requesterPlayerId: targetPlayerId }, { targetPlayerId: targetPlayerId }];
+    const [active, activeFriendInvite] = await Promise.all([
+      prisma.tournamentChallenge.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: bothPlayers } }),
+      prisma.tournamentFriendInvite.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: bothPlayers } }),
+    ]);
     if (active) { res.status(400).json({ success: false, error: 'Một trong hai cầu thủ đã có lời mời thách đấu' }); return; }
+    // Challenges and friend invites are mutually exclusive in both directions:
+    // the split rules would otherwise demand the same player be placed on the
+    // same team and on a different team at once.
+    if (activeFriendInvite) { res.status(400).json({ success: false, error: 'Một trong hai cầu thủ đang có Thách đấu hoặc Rủ bạn' }); return; }
     // A cancelled request is retained for history, so revive it instead of
     // inserting the same unique requester/target pair again.
     const previousChallenge = await prisma.tournamentChallenge.findUnique({
@@ -449,6 +457,17 @@ router.put('/:id/challenges/:challengeId/accept', authenticate, async (req: Auth
   if (!user?.playerId) { res.status(400).json({ success: false, error: 'Tài khoản chưa liên kết cầu thủ' }); return; }
   const challenge = await prisma.tournamentChallenge.findFirst({ where: { id: req.params.challengeId, tournamentId: req.params.id, targetPlayerId: user.playerId, status: 'PENDING' } });
   if (!challenge) { res.status(400).json({ success: false, error: 'Lời mời thách đấu không còn hiệu lực' }); return; }
+  const conflictingFriendInvite = await prisma.tournamentFriendInvite.findFirst({
+    where: {
+      tournamentId: req.params.id,
+      status: { in: ['PENDING', 'ACCEPTED'] },
+      OR: [
+        { requesterPlayerId: challenge.requesterPlayerId, targetPlayerId: challenge.targetPlayerId },
+        { requesterPlayerId: challenge.targetPlayerId, targetPlayerId: challenge.requesterPlayerId },
+      ],
+    },
+  });
+  if (conflictingFriendInvite) { res.status(400).json({ success: false, error: 'Hai cầu thủ đã có Rủ bạn, không thể thách đấu' }); return; }
   const updated = await prisma.tournamentChallenge.update({ where: { id: challenge.id }, data: { status: 'ACCEPTED', respondedAt: new Date() } });
   res.json({ success: true, data: updated });
 });
@@ -482,6 +501,20 @@ router.put('/:id/friend-invites/:inviteId/accept', authenticate, async (req: Aut
   const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { playerId: true } });
   const invite = user?.playerId ? await prisma.tournamentFriendInvite.findFirst({ where: { id: req.params.inviteId, tournamentId: req.params.id, targetPlayerId: user.playerId, status: 'PENDING' } }) : null;
   if (!invite) { res.status(400).json({ success: false, error: 'Lời mời rủ bạn không còn hiệu lực' }); return; }
+  // A challenge between these same two players would place them on different
+  // teams, while the invite demands the same team. Only the pair matters here:
+  // a challenge with a third player can coexist with this friendship.
+  const conflictingChallenge = await prisma.tournamentChallenge.findFirst({
+    where: {
+      tournamentId: req.params.id,
+      status: { in: ['PENDING', 'ACCEPTED'] },
+      OR: [
+        { requesterPlayerId: invite.requesterPlayerId, targetPlayerId: invite.targetPlayerId },
+        { requesterPlayerId: invite.targetPlayerId, targetPlayerId: invite.requesterPlayerId },
+      ],
+    },
+  });
+  if (conflictingChallenge) { res.status(400).json({ success: false, error: 'Hai cầu thủ đã có Thách đấu, không thể rủ bạn cùng đội' }); return; }
   res.json({ success: true, data: await prisma.tournamentFriendInvite.update({ where: { id: invite.id }, data: { status: 'ACCEPTED', respondedAt: new Date() } }) });
 });
 router.delete('/:id/friend-invites', authenticate, async (req: AuthenticatedRequest, res: Response): Promise<void> => {

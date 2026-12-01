@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import {
   canShowFriendInvitePin,
   friendInvitePinState,
   isPendingIncomingFriendInvite,
   isPendingOutgoingFriendInviteTarget,
+  isUnilateralFriendInviteTarget,
 } from './sideGames';
 import type { SideGameAttendance, SideGameInvite } from './sideGames';
 
@@ -227,3 +228,71 @@ describe('friendInvitePinState', () => {
     ).toBe('AVAILABLE');
   });
 });
+
+describe('isUnilateralFriendInviteTarget', () => {
+  it('is true only for the requester of an accepted one-sided invite', () => {
+    expect(
+      isUnilateralFriendInviteTarget(
+        'me',
+        self({
+          friendInvite: invite({
+            direction: 'SENT',
+            status: 'ACCEPTED',
+            isUnilateral: true,
+            opponentPlayerId: 'target',
+          }),
+        }),
+        { id: 'target' },
+      ),
+    ).toBe(true);
+  });
+
+  it('is false for a normal accepted invite', () => {
+    expect(
+      isUnilateralFriendInviteTarget(
+        'me',
+        self({
+          friendInvite: invite({
+            direction: 'SENT',
+            status: 'ACCEPTED',
+            opponentPlayerId: 'target',
+          }),
+        }),
+        { id: 'target' },
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('friendInvitePinState for a one-sided invite', () => {
+  it('reports UNILATERAL to the requester', () => {
+    expect(
+      friendInvitePinState({
+        currentPlayerId: 'me',
+        self: self({
+          friendInvite: invite({
+            direction: 'SENT',
+            status: 'ACCEPTED',
+            isUnilateral: true,
+            opponentPlayerId: 'target',
+          }),
+        }),
+        player: { id: 'target' },
+      }),
+    ).toBe('UNILATERAL');
+  });
+
+  it('offers the target an ordinary pin, because the server hides the invite', () => {
+    expect(
+      canShowFriendInvitePin({
+        currentPlayerId: 'target',
+        field: 'FIELD_7',
+        self: self(),
+        selfTier: 3,
+        player: { id: 'me' },
+      }),
+    ).toBe(true);
+  });
+});
+
+

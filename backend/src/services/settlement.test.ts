@@ -262,6 +262,35 @@ describe('calculateSettlementLines', () => {
     );
     expect(otherFriend).toContainEqual({ description: 'Rủ bạn cùng đội', amount: -10_000 });
   });
+
+  it('charges the one-sided friend invite fee to the requester only', () => {
+    const requester = calculateSettlementLines(
+      player({ id: 'p1' }),
+      attendance(),
+      context({ unilateralFriendInviteFeeByPlayerId: new Map([['p1', 20_000]]) }),
+    );
+    expect(requester).toContainEqual({ description: 'Đơn phương rủ bạn', amount: -20_000 });
+
+    const target = calculateSettlementLines(
+      player({ id: 'p2' }),
+      attendance(),
+      context({ unilateralFriendInviteFeeByPlayerId: new Map([['p1', 20_000]]) }),
+    );
+    expect(target.some((line) => line.description === 'Đơn phương rủ bạn')).toBe(false);
+  });
+
+  it('charges both a normal and a one-sided friend fee for the same player', () => {
+    const lines = calculateSettlementLines(
+      player({ id: 'p1' }),
+      attendance(),
+      context({
+        invitedFriendPenaltyByPlayerId: new Map([['p1', 10_000]]),
+        unilateralFriendInviteFeeByPlayerId: new Map([['p1', 20_000]]),
+      }),
+    );
+    expect(lines).toContainEqual({ description: 'Rủ bạn cùng đội', amount: -10_000 });
+    expect(lines).toContainEqual({ description: 'Đơn phương rủ bạn', amount: -20_000 });
+  });
 });
 
 describe('computeLeagueStandings', () => {

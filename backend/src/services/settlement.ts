@@ -36,6 +36,11 @@ export interface SettlementContext {
   cancelledGkDiscountPlayerIds: ReadonlySet<string>;
   /** Friend-invite penalty charged to the requester (and possibly the target). */
   invitedFriendPenaltyByPlayerId: ReadonlyMap<string, number>;
+  /**
+   * Fixed 20.000 fee for a one-sided friend invite. Kept apart from the normal
+   * friend-pair penalty so it can be labelled and taxed only to the requester.
+   */
+  unilateralFriendInviteFeeByPlayerId?: ReadonlyMap<string, number>;
   challengeOpponentByPlayerId: ReadonlyMap<string, string>;
   /**
    * Requesters of "Ne cau thu" challenges. They pay a fixed fee instead of the
@@ -134,6 +139,15 @@ export const calculateSettlementLines = (
     lines.push({
       description: friendInvitePenalty === 20_000 ? 'Rủ bạn cùng đội (bao gồm phần bạn)' : 'Rủ bạn cùng đội',
       amount: -friendInvitePenalty,
+    });
+  }
+
+  const unilateralFriendInviteFee =
+    context.unilateralFriendInviteFeeByPlayerId?.get(player.id) || 0;
+  if (unilateralFriendInviteFee > 0) {
+    lines.push({
+      description: 'Đơn phương rủ bạn',
+      amount: -unilateralFriendInviteFee,
     });
   }
 

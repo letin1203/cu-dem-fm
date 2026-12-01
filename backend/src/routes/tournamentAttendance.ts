@@ -9,6 +9,7 @@ import {
 } from '../lib/tournamentRules';
 import { runAutoRegistration } from '../services/autoRegistration';
 import { buildChallengeViews } from '../lib/unilateralChallenge';
+import { buildFriendInviteViews } from '../lib/unilateralFriendInvite';
 
 const router = Router();
 
@@ -677,7 +678,7 @@ router.get('/:id/attendance-details', authenticate, async (req: AuthenticatedReq
       }),
       prisma.tournamentFriendInvite.findMany({
         where: { tournamentId, status: { in: ['PENDING', 'ACCEPTED'] } },
-        select: { id: true, requesterPlayerId: true, targetPlayerId: true, status: true },
+        select: { id: true, requesterPlayerId: true, targetPlayerId: true, status: true, isUnilateral: true },
       }),
     ]);
     const attendanceByPlayerId = new Map(attendanceRecords.map(record => [record.playerId, record]));
@@ -704,11 +705,7 @@ router.get('/:id/attendance-details', authenticate, async (req: AuthenticatedReq
           select: { id: true },
         }))
       : false;
-    const friendInviteByPlayerId = new Map<string, { id: string; status: string; opponentPlayerId: string; direction: 'SENT' | 'RECEIVED' }>();
-    for (const invite of friendInvites) {
-      friendInviteByPlayerId.set(invite.requesterPlayerId, { id: invite.id, status: invite.status, opponentPlayerId: invite.targetPlayerId, direction: 'SENT' });
-      friendInviteByPlayerId.set(invite.targetPlayerId, { id: invite.id, status: invite.status, opponentPlayerId: invite.requesterPlayerId, direction: 'RECEIVED' });
-    }
+    const friendInviteByPlayerId = buildFriendInviteViews(friendInvites, viewerPlayerId);
     for (const request of swapRequests.filter(request => request.status === 'ACCEPTED')) {
       const requesterAttendance = attendanceByPlayerId.get(request.requesterPlayerId);
       const targetAttendance = attendanceByPlayerId.get(request.targetPlayerId);

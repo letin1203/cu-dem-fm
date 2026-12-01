@@ -5,6 +5,7 @@ export interface SideGameInvite {
   status: string;
   opponentPlayerId: string;
   direction: InviteDirection;
+  isUnilateral?: boolean;
 }
 
 export interface InvitePlayer {
@@ -50,6 +51,22 @@ export const isPendingOutgoingFriendInviteTarget = (
   );
 
 /**
+ * The requester's own one-sided invite. It exists only on their side, is already
+ * accepted, and must stay visible so they can review or cancel it.
+ */
+export const isUnilateralFriendInviteTarget = (
+  selfPlayerId: string | null,
+  self: SideGameAttendance | undefined,
+  player: InvitePlayer,
+): boolean =>
+  Boolean(
+    self?.friendInvite?.direction === 'SENT' &&
+      self.friendInvite.isUnilateral &&
+      self.friendInvite.status === 'ACCEPTED' &&
+      self.friendInvite.opponentPlayerId === player.id,
+  );
+
+/**
  * Decide whether the friend-invite pin is rendered next to a player.
  *
  * A pending invite keeps the pin visible for both halves so either side can
@@ -72,7 +89,8 @@ export const canShowFriendInvitePin = (options: {
   // picked up an unrelated challenge. Hiding it would strand the invite forever.
   if (
     isPendingIncomingFriendInvite(self, player) ||
-    isPendingOutgoingFriendInviteTarget(currentPlayerId, self, player)
+    isPendingOutgoingFriendInviteTarget(currentPlayerId, self, player) ||
+    isUnilateralFriendInviteTarget(currentPlayerId, self, player)
   )
     return true;
   if (self.challenge) return false;
@@ -84,7 +102,7 @@ export const canShowFriendInvitePin = (options: {
   );
 };
 
-export type FriendInvitePinState = 'INCOMING' | 'OUTGOING' | 'AVAILABLE';
+export type FriendInvitePinState = 'INCOMING' | 'OUTGOING' | 'UNILATERAL' | 'AVAILABLE';
 
 /**
  * Visual state for the friend-invite pin. A pending invite is the only
@@ -106,5 +124,13 @@ export const friendInvitePinState = (options: {
     )
   )
     return 'OUTGOING';
+  if (
+    isUnilateralFriendInviteTarget(
+      options.currentPlayerId,
+      options.self,
+      options.player,
+    )
+  )
+    return 'UNILATERAL';
   return 'AVAILABLE';
 };

@@ -388,6 +388,10 @@ model TournamentFriendInvite {
   target            Player     @relation("TournamentFriendInviteTarget", fields: [targetPlayerId], references: [id], onDelete: Cascade)
   targetPlayerId    String
   status            String     @default("PENDING")
+  /// One-sided "Ru ban" ("Don phuong ru ban"): the requester forces the pair
+  /// without the target's consent, pays 20.000 at settlement, and the target is
+  /// never charged or shown the invite.
+  isUnilateral      Boolean    @default(false)
   createdAt         DateTime   @default(now())
   respondedAt       DateTime?
 

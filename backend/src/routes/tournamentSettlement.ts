@@ -1,8 +1,9 @@
-import { Router, Response } from 'express';
+﻿import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { updateTournamentScoresSchema } from '../schemas/validation';
 import { buildChallengeSettlementMaps } from '../lib/unilateralChallenge';
+import { buildFriendInviteSettlement } from '../lib/unilateralFriendInvite';
 import { authenticate, authorize, AuthenticatedRequest } from '../middleware/auth';
 import {
   calculateCostPerPlayer,
@@ -201,12 +202,16 @@ router.put('/:id/end', authenticate, authorize(['ADMIN', 'MOD']), async (req: Au
       buildChallengeSettlementMaps(acceptedChallenges);
     const unilateralChallengeRequesterIds = unilateralRequesterIds;
     const unilateralChallengeTargetIds = unilateralTargetIds;
-    const invitedFriendPenaltyByPlayerId = new Map<string, number>();
-    acceptedFriendInvites.forEach((invite) => {
-      const requesterOwnsTarget = invite.target.friendOwnerId && invite.target.friendOwnerId === invite.requester.user?.id;
-      invitedFriendPenaltyByPlayerId.set(invite.requesterPlayerId, (invitedFriendPenaltyByPlayerId.get(invite.requesterPlayerId) || 0) + (requesterOwnsTarget ? 20000 : 10000));
-      if (!requesterOwnsTarget) invitedFriendPenaltyByPlayerId.set(invite.targetPlayerId, (invitedFriendPenaltyByPlayerId.get(invite.targetPlayerId) || 0) + 10000);
-    });
+    const { normalFeeByPlayerId: invitedFriendPenaltyByPlayerId, unilateralFeeByPlayerId } =
+      buildFriendInviteSettlement(acceptedFriendInvites.map((invite) => ({
+        requesterPlayerId: invite.requesterPlayerId,
+        targetPlayerId: invite.targetPlayerId,
+        status: invite.status,
+        isUnilateral: invite.isUnilateral,
+        requesterOwnsTarget: Boolean(
+          invite.target.friendOwnerId && invite.target.friendOwnerId === invite.requester.user?.id,
+        ),
+      })));
     const deadmatchesByPlayerId = new Map<string, Array<{ opponentTeamId: string }>>();
     for (const entry of matchedDeadmatches) {
       const entries = deadmatchesByPlayerId.get(entry.playerId) || [];
@@ -245,6 +250,7 @@ router.put('/:id/end', authenticate, authorize(['ADMIN', 'MOD']), async (req: Au
       noShowPenalty,
       cancelledGkDiscountPlayerIds,
       invitedFriendPenaltyByPlayerId,
+      unilateralFriendInviteFeeByPlayerId: unilateralFeeByPlayerId,
       challengeOpponentByPlayerId,
       unilateralChallengeRequesterIds,
       unilateralChallengeTargetIds,
@@ -348,3 +354,4 @@ router.put('/:id/end', authenticate, authorize(['ADMIN', 'MOD']), async (req: Au
 });
 
 export { router as tournamentSettlementRoutes };
+

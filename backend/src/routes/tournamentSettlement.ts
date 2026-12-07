@@ -269,6 +269,11 @@ router.put('/:id/end', authenticate, authorize(['ADMIN', 'MOD']), async (req: Au
     // A self-funded tournament does not create player-money changes at all.
     // Every balance change, its audit row and the status flip are committed
     // together so a mid-way failure can never leave balances half-applied.
+    //
+    // The default 5s interactive-transaction limit is too short for a full
+    // roster on a remote pooler: each player costs a balance read, an update and
+    // an audit insert, so a 27-player settlement (about 80 round trips) aborted
+    // with P2028 halfway through. The timeout is raised accordingly.
     await prisma.$transaction(async (tx) => {
       const current = await tx.tournament.findUnique({ where: { id }, select: { status: true } });
       if (!current || (current.status !== 'ONGOING' && current.status !== 'ACTIVE')) {
@@ -327,7 +332,7 @@ router.put('/:id/end', authenticate, authorize(['ADMIN', 'MOD']), async (req: Au
           costPerPlayer: tournamentCostPerPlayer,
         },
       });
-    });
+    }, { maxWait: 30_000, timeout: 120_000 });
 
     res.json({
       success: true,

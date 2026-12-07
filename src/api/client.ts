@@ -202,9 +202,12 @@ class ApiClient {
 
   /** Register every opted-in player for a tournament (idempotent). */
   async runAutoRegistration(tournamentId: string) {
-    return this.post<{ registered: string[]; skippedNegativeBalance: string[]; skippedOther: string[] }>(
-      `/tournaments/${tournamentId}/auto-register`,
-    );
+    return this.post<{
+      registered: string[];
+      skippedNegativeBalance: string[];
+      skippedOther: string[];
+      withdrawnNegativeBalance: string[];
+    }>(`/tournaments/${tournamentId}/auto-register`);
   }
 
   async getPasswordResetRequests() {

@@ -185,6 +185,10 @@ model TournamentPlayerAttendance {
   field5       Boolean  @default(true) // Registered to play on a 5-a-side pitch
   field7       Boolean  @default(true) // Registered to play on a 7-a-side pitch
   notOnField   Boolean  @default(false) // Attended the tournament but did not play on the pitch
+  /// Set when the row was created by automatic weekly registration. Used to
+  /// withdraw the spot again if the player's balance turns negative before the
+  /// teams are split, without touching a player who signed up themselves.
+  autoRegistered Boolean @default(false)
   registeredAt DateTime? // Time the player most recently registered as attending
   addedBy     User?     @relation("TournamentAttendanceAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
   addedById   String?

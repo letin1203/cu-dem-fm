@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+﻿import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 /**
  * The service talks to Prisma directly, so the module is mocked per test rather
@@ -12,8 +12,12 @@ const prismaMock = {
     findMany: vi.fn(),
     groupBy: vi.fn(),
     upsert: vi.fn(),
+    update: vi.fn(),
   },
   playerMoneyTopUp: { aggregate: vi.fn() },
+  tournamentChallenge: { updateMany: vi.fn() },
+  tournamentFriendInvite: { updateMany: vi.fn() },
+  $transaction: vi.fn(),
 };
 
 vi.mock('../lib/prisma', () => ({ prisma: prismaMock }));
@@ -27,6 +31,7 @@ const futureTournament = (overrides: Record<string, unknown> = {}) => ({
   startDate: new Date(Date.now() + 86_400_000),
   cancellationDeadline: null,
   maxAttendance: null,
+  teams: [],
   ...overrides,
 });
 
@@ -47,6 +52,9 @@ beforeEach(() => {
   prismaMock.tournamentPlayerAttendance.groupBy.mockResolvedValue([]);
   prismaMock.tournamentPlayerAttendance.upsert.mockResolvedValue({});
   prismaMock.playerMoneyTopUp.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+  prismaMock.tournamentChallenge.updateMany.mockResolvedValue({ count: 0 });
+  prismaMock.tournamentFriendInvite.updateMany.mockResolvedValue({ count: 0 });
+  prismaMock.$transaction.mockResolvedValue([]);
 });
 
 describe('availableBalance', () => {
@@ -105,13 +113,46 @@ describe('runAutoRegistration', () => {
 
   it('never double-registers a player who already attends', async () => {
     prismaMock.tournamentPlayerAttendance.findMany.mockResolvedValue([
-      { playerId: 'p1', status: 'ATTEND' },
+      { playerId: 'p1', status: 'ATTEND', autoRegistered: true },
     ]);
 
     const result = await runAutoRegistration('t1');
 
     expect(result.registered).toEqual([]);
     expect(prismaMock.tournamentPlayerAttendance.upsert).not.toHaveBeenCalled();
+  });
+
+  it('withdraws an automatic spot when the balance went negative afterwards', async () => {
+    // A settlement between two polls can turn the balance negative after the
+    // automation signed the player up. The unpayable spot must be released.
+    prismaMock.player.findMany.mockResolvedValue([player({ money: -65_000 })]);
+    prismaMock.tournamentPlayerAttendance.findMany.mockResolvedValue([
+      { playerId: 'p1', status: 'ATTEND', autoRegistered: true },
+    ]);
+    prismaMock.tournamentPlayerAttendance.update = vi.fn().mockResolvedValue({});
+
+    const result = await runAutoRegistration('t1');
+
+    expect(result.withdrawnNegativeBalance).toEqual(['p1']);
+    expect(prismaMock.tournamentPlayerAttendance.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'NULL', autoRegistered: false }),
+      }),
+    );
+  });
+
+  it('keeps a self-registered spot even when the balance is negative', async () => {
+    // A deliberate sign-up is not the automation's to undo.
+    prismaMock.player.findMany.mockResolvedValue([player({ money: -65_000 })]);
+    prismaMock.tournamentPlayerAttendance.findMany.mockResolvedValue([
+      { playerId: 'p1', status: 'ATTEND', autoRegistered: false },
+    ]);
+    prismaMock.tournamentPlayerAttendance.update = vi.fn().mockResolvedValue({});
+
+    const result = await runAutoRegistration('t1');
+
+    expect(result.withdrawnNegativeBalance).toEqual([]);
+    expect(prismaMock.tournamentPlayerAttendance.update).not.toHaveBeenCalled();
   });
 
   it('never re-registers a player who withdrew themselves', async () => {
@@ -167,6 +208,7 @@ describe('runAutoRegistration', () => {
       registered: [],
       skippedNegativeBalance: [],
       skippedOther: [],
+      withdrawnNegativeBalance: [],
     });
   });
 
@@ -188,5 +230,27 @@ describe('runAutoRegistration', () => {
     const where = prismaMock.player.findMany.mock.calls[0][0].where;
     expect(where.autoRegisterEnabled).toBe(true);
     expect(where.OR).toEqual([{ autoRegisterField5: true }, { autoRegisterField7: true }]);
+  });
+});
+
+
+
+
+describe('runAutoRegistration with split teams', () => {
+  it('never withdraws a spot once teams exist', async () => {
+    // Withdrawing here would leave a generated team short and break the balance
+    // the split was just built around; the swap queue handles debt instead.
+    prismaMock.tournament.findUnique.mockResolvedValue(
+      futureTournament({ teams: [{ teamId: 'team-1' }] }),
+    );
+    prismaMock.player.findMany.mockResolvedValue([player({ money: -65_000 })]);
+    prismaMock.tournamentPlayerAttendance.findMany.mockResolvedValue([
+      { playerId: 'p1', status: 'ATTEND', autoRegistered: true },
+    ]);
+
+    const result = await runAutoRegistration('t1');
+
+    expect(result.withdrawnNegativeBalance).toEqual([]);
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 });

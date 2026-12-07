@@ -17,6 +17,13 @@ export interface AutoRegistrationResult {
   skippedNegativeBalance: string[];
   /** Players skipped because the tournament could not take them. */
   skippedOther: string[];
+  /**
+   * Players whose previous automatic registration was withdrawn because their
+   * balance went negative after they signed up. A settlement that runs between
+   * two polls can make an already-registered player debt; leaving them in would
+   * book a spot the club cannot charge for.
+   */
+  withdrawnNegativeBalance: string[];
 }
 
 /**
@@ -51,6 +58,7 @@ export const runAutoRegistration = async (
     registered: [],
     skippedNegativeBalance: [],
     skippedOther: [],
+    withdrawnNegativeBalance: [],
   };
 
   const tournament = await prisma.tournament.findUnique({
@@ -62,6 +70,7 @@ export const runAutoRegistration = async (
       startDate: true,
       cancellationDeadline: true,
       maxAttendance: true,
+      teams: { select: { teamId: true }, take: 1 },
     },
   });
 
@@ -70,6 +79,14 @@ export const runAutoRegistration = async (
   if (!tournament) return result;
   if (!['UPCOMING', 'ONGOING'].includes(tournament.status)) return result;
   if (tournament.startDate.getTime() <= Date.now()) return result;
+
+  /*
+   * Once teams exist the roster is frozen: withdrawing a player would leave a
+   * generated team with a hole and break the settled team balance, so the
+   * automation stops touching registrations at that point. The balance gate is
+   * then handled by the swap/queue flow instead.
+   */
+  const teamsAreSplit = tournament.teams.length > 0;
 
   const candidates = await prisma.player.findMany({
     where: {
@@ -89,38 +106,87 @@ export const runAutoRegistration = async (
 
   const existing = await prisma.tournamentPlayerAttendance.findMany({
     where: { tournamentId, playerId: { in: candidates.map((player) => player.id) } },
-    select: { playerId: true, status: true },
+    select: { playerId: true, status: true, autoRegistered: true },
   });
 
   /*
    * Players whose registration must not be touched.
    *
-   * ATTEND       - already registered, nothing to do.
    * NOT_ATTEND   - the player deliberately withdrew. Re-registering them would
    *                silently undo their own decision (and re-add them to a
    *                tournament they said they are not playing), so it is skipped.
    *
-   * Only a NULL row — never registered either way — is eligible to be filled in.
+   * ATTEND is not skipped here because it may have been this automation that
+   * created it; the balance check below decides whether that spot still holds.
+   * A row the player created themselves is never withdrawn there.
    */
   const doNotTouch = new Set(
     existing
-      .filter((row) => row.status === 'ATTEND' || row.status === 'NOT_ATTEND')
+      .filter((row) => row.status === 'NOT_ATTEND')
       .map((row) => row.playerId),
   );
+  const attendanceByPlayerId = new Map(existing.map((row) => [row.playerId, row]));
 
   for (const player of candidates) {
     if (doNotTouch.has(player.id)) continue;
 
-    // A self-funded tournament never charges players, so the balance gate does
-    // not apply there; otherwise the sign-up is refused when the balance is
-    // still negative after counting pending top-ups.
+    const existingAttendance = attendanceByPlayerId.get(player.id);
+    const alreadyAttending = existingAttendance?.status === 'ATTEND';
+
+    /*
+     * Balance gate, evaluated on every run rather than only on sign-up.
+     *
+     * The balance can turn negative after registration, because a settlement
+     * for an earlier tournament may deduct money between two polls. In that case
+     * the spot must be withdrawn again, but only if this automation created it.
+     * A player who registered themselves keeps their spot; the manual route
+     * already enforced the balance rule when they signed up, and silently
+     * removing a deliberate registration would be worse than carrying the debt.
+     */
     if (!tournament.selfFunded) {
       const available = await availableBalance(player.id, player.money);
       if (available < 0) {
-        result.skippedNegativeBalance.push(player.id);
+        if (alreadyAttending && existingAttendance?.autoRegistered && !teamsAreSplit) {
+          // The spot and every pairing that assumed it disappear together, so a
+          // withdrawn player cannot keep a pending challenge or friend invite.
+          await prisma.$transaction([
+            prisma.tournamentPlayerAttendance.update({
+              where: { tournamentId_playerId: { tournamentId, playerId: player.id } },
+              data: {
+                status: 'NULL',
+                field5: false,
+                field7: false,
+                withWater: false,
+                bet: false,
+                autoRegistered: false,
+              },
+            }),
+            prisma.tournamentChallenge.updateMany({
+              where: {
+                tournamentId,
+                status: { in: ['PENDING', 'ACCEPTED'] },
+                OR: [{ requesterPlayerId: player.id }, { targetPlayerId: player.id }],
+              },
+              data: { status: 'CANCELLED', respondedAt: new Date() },
+            }),
+            prisma.tournamentFriendInvite.updateMany({
+              where: {
+                tournamentId,
+                status: { in: ['PENDING', 'ACCEPTED'] },
+                OR: [{ requesterPlayerId: player.id }, { targetPlayerId: player.id }],
+              },
+              data: { status: 'CANCELLED', respondedAt: new Date() },
+            }),
+          ]);
+          result.withdrawnNegativeBalance.push(player.id);
+        } else if (!alreadyAttending) {
+          result.skippedNegativeBalance.push(player.id);
+        }
         continue;
       }
     }
+
+    if (alreadyAttending) continue;
 
     const field5 = player.autoRegisterField5;
     const field7 = player.autoRegisterField7;
@@ -151,11 +217,14 @@ export const runAutoRegistration = async (
     try {
       await prisma.tournamentPlayerAttendance.upsert({
         where: { tournamentId_playerId: { tournamentId, playerId: player.id } },
+        // Marking the row lets a later run withdraw it if the balance turns
+        // negative; a manual sign-up is never marked, so it is never withdrawn.
         update: {
           status: 'ATTEND',
           field5,
           field7,
           registeredAt: new Date(),
+          autoRegistered: true,
         },
         create: {
           tournamentId,
@@ -164,6 +233,7 @@ export const runAutoRegistration = async (
           field5,
           field7,
           registeredAt: new Date(),
+          autoRegistered: true,
         },
       });
       result.registered.push(player.id);

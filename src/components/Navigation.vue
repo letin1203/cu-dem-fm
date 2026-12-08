@@ -505,12 +505,24 @@
           </div>
         </div>
         <div class="flex justify-end gap-3 border-t p-4">
+          <!--
+            Góp quỹ is a staff action: a contribution is approved immediately for
+            staff, while a user's request is a separate review flow. Users now top
+            up their own balance here instead.
+          -->
           <button
-            v-if="authStore.currentUser?.role !== 'guest'"
+            v-if="isStaff"
             @click="openFundContributionModal"
             class="btn-secondary"
           >
             Góp quỹ
+          </button>
+          <button
+            v-if="canTopUp"
+            @click="openTopUpModalFromFundHistory"
+            class="btn-secondary"
+          >
+            Nạp tiền
           </button>
           <button v-if="isStaff" @click="openFundExpenseModal" class="btn-secondary text-red-600">Chi quỹ</button>
           <button
@@ -539,6 +551,101 @@
           <label class="form-label mt-5 block">Lý do</label><textarea v-model="fundContributionReason" rows="3" class="form-input" :disabled="submittingFundContribution"></textarea>
         </div>
         <div class="flex justify-end gap-3 border-t p-4"><button type="button" class="btn-secondary" :disabled="submittingFundContribution" @click="showFundContributionModal = false">Hủy</button><button type="button" class="btn-primary" :disabled="submittingFundContribution || selectedFundContributionAmount < 1 || !fundContributionReason.trim()" @click="submitFundContribution">{{ submittingFundContribution ? 'Đang gửi...' : 'Xác nhận' }}</button></div>
+      </div>
+    </div>
+    <!--
+      Nạp tiền for a regular user, opened from the fund-history modal.
+      Same fields, QR image and endpoint as the player-profile top-up so both
+      entry points produce identical requests awaiting the same staff approval.
+    -->
+    <div
+      v-if="showTopUpModal"
+      class="fixed inset-0 z-[85] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4"
+    >
+      <div
+        class="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+      >
+        <h2 class="text-lg font-semibold text-gray-900">Nạp tiền</h2>
+        <p class="mt-1 mb-4 text-sm text-gray-500">
+          Quét mã MoMo để nạp quỹ, sau đó chọn số tiền đã nạp. Yêu cầu sẽ chờ
+          quản trị viên duyệt.
+        </p>
+        <img
+          src="/quy-momo.jpg"
+          alt="Mã QR MoMo nạp quỹ"
+          class="mx-auto mb-5 w-full max-w-xs rounded-lg border border-gray-200"
+        />
+        <div class="grid grid-cols-2 gap-3">
+          <button
+            v-for="amount in topUpAmounts"
+            :key="amount"
+            type="button"
+            class="rounded-lg border px-4 py-3 font-medium transition-colors"
+            :class="
+              selectedTopUpAmount === amount
+                ? 'border-primary-600 bg-primary-600 text-white'
+                : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+            "
+            :disabled="submittingTopUp"
+            @click="selectedTopUpAmount = amount"
+          >
+            {{ formatMoney(amount) }} ₫
+          </button>
+        </div>
+        <label for="nav-top-up" class="form-label mt-5 block"
+          >Hoặc nhập số tiền khác</label
+        >
+        <div class="mt-1 flex items-center gap-2">
+          <button
+            type="button"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-xl font-semibold text-gray-700 hover:bg-gray-200"
+            :disabled="submittingTopUp"
+            @click="selectedTopUpAmount = Math.max(0, selectedTopUpAmount - 100000)"
+          >
+            −
+          </button>
+          <div class="relative flex-1">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">₫</span>
+            <input
+              id="nav-top-up"
+              v-model.number="selectedTopUpAmount"
+              type="number"
+              min="0"
+              class="form-input pl-8"
+              placeholder="Nhập số tiền"
+              :disabled="submittingTopUp"
+            />
+          </div>
+          <button
+            type="button"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-xl font-semibold text-primary-700 hover:bg-primary-200"
+            :disabled="submittingTopUp"
+            @click="selectedTopUpAmount += 100000"
+          >
+            +
+          </button>
+        </div>
+        <p class="mt-1 text-center text-xs text-gray-500">
+          Đang nhập: {{ formatMoney(selectedTopUpAmount) }} ₫
+        </p>
+        <div class="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            class="btn-secondary"
+            :disabled="submittingTopUp"
+            @click="showTopUpModal = false"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            class="btn-primary"
+            :disabled="submittingTopUp"
+            @click="submitTopUpFromFundHistory"
+          >
+            {{ submittingTopUp ? "Đang gửi..." : "Xác nhận" }}
+          </button>
+        </div>
       </div>
     </div>
     <div v-if="showFundExpenseModal" class="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4">
@@ -608,6 +715,122 @@ const selectedFundExpenseAmount = ref(0);
 const fundExpenseReason = ref("");
 const fundExpenseAmounts = [30000, 400000];
 const isStaff = computed(() => authStore.hasAnyRole(["admin", "mod"]));
+
+/*
+ * Nạp tiền from the fund-history modal.
+ *
+ * This mirrors the player-profile top-up flow exactly: the request is created
+ * with the same endpoint and is approved by staff there, so a user sees one
+ * consistent experience wherever they start it.
+ */
+const showTopUpModal = ref(false);
+const submittingTopUp = ref(false);
+const selectedTopUpAmount = ref(100000);
+const standardTopUpAmounts = [50000, 100000, 200000, 500000];
+const playerBalance = ref<number | null>(null);
+const pendingTopUps = ref<Array<{ id: string; amount: number; requestedAt: string | Date }>>([]);
+const topUpCooldownNow = ref(Date.now());
+let topUpCooldownTimer: ReturnType<typeof setInterval> | null = null;
+
+const ownPlayerId = computed(
+  () => authStore.currentUser?.player?.id || authStore.currentUser?.playerId || null,
+);
+const isUserRole = computed(() => authStore.currentUser?.role === "user");
+/** Users with a linked player can top up; guests and staff cannot. */
+const canTopUp = computed(() => isUserRole.value && Boolean(ownPlayerId.value));
+const debtSettlementAmount = computed(() => {
+  const balance = playerBalance.value ?? 0;
+  return balance < 0 ? Math.abs(balance) : null;
+});
+const topUpAmounts = computed(() => {
+  const debtAmount = debtSettlementAmount.value;
+  return debtAmount && !standardTopUpAmounts.includes(debtAmount)
+    ? [debtAmount, ...standardTopUpAmounts]
+    : standardTopUpAmounts;
+});
+const topUpCooldownRemainingSeconds = computed(() => {
+  const newestRequestAt = pendingTopUps.value.reduce((latest, request) => {
+    const requestedAt = new Date(request.requestedAt).getTime();
+    return Number.isNaN(requestedAt) ? latest : Math.max(latest, requestedAt);
+  }, 0);
+  return Math.max(
+    0,
+    Math.ceil((newestRequestAt + 5 * 60 * 1000 - topUpCooldownNow.value) / 1000),
+  );
+});
+const isTopUpCooldownActive = computed(() => topUpCooldownRemainingSeconds.value > 0);
+const topUpCooldownLabel = computed(() => {
+  const remaining = topUpCooldownRemainingSeconds.value;
+  return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
+});
+
+async function loadOwnPendingTopUps(): Promise<void> {
+  if (!ownPlayerId.value) {
+    pendingTopUps.value = [];
+    return;
+  }
+  const response = await apiClient.getMyPendingMoneyTopUps();
+  if (!response.success) return;
+  const data = response.data as {
+    requests?: Array<{ id: string; amount: number; requestedAt: string | Date }>;
+  };
+  pendingTopUps.value = data?.requests || [];
+}
+
+async function loadOwnPlayerBalance(): Promise<void> {
+  const playerId = ownPlayerId.value;
+  if (!playerId) {
+    playerBalance.value = null;
+    return;
+  }
+  try {
+    const response = await apiClient.getPlayer(playerId);
+    if (response.success && response.data) {
+      const money = Number((response.data as any).money);
+      playerBalance.value = Number.isFinite(money) ? money : 0;
+    }
+  } catch {
+    // The top-up modal still works with a zero balance; the debt shortcut is
+    // only a convenience.
+  }
+}
+
+async function openTopUpModalFromFundHistory(): Promise<void> {
+  if (!canTopUp.value) return;
+  if (isTopUpCooldownActive.value) {
+    toast.info(`Bạn có thể nạp tiếp sau ${topUpCooldownLabel.value}`);
+    return;
+  }
+  await Promise.all([loadOwnPlayerBalance(), loadOwnPendingTopUps()]);
+  if (isTopUpCooldownActive.value) {
+    toast.info(`Bạn có thể nạp tiếp sau ${topUpCooldownLabel.value}`);
+    return;
+  }
+  selectedTopUpAmount.value = debtSettlementAmount.value || 100000;
+  showTopUpModal.value = true;
+}
+
+async function submitTopUpFromFundHistory(): Promise<void> {
+  if (!Number.isInteger(selectedTopUpAmount.value) || selectedTopUpAmount.value <= 0) {
+    toast.error("Vui lòng nhập số tiền nạp hợp lệ");
+    return;
+  }
+  submittingTopUp.value = true;
+  try {
+    const response = await apiClient.createMoneyTopUp(selectedTopUpAmount.value);
+    if (!response.success) throw new Error(response.error || "Không thể gửi yêu cầu nạp tiền");
+    showTopUpModal.value = false;
+    await loadOwnPendingTopUps();
+    topUpCooldownNow.value = Date.now();
+    // The profile panel and the admin badge listen to this event.
+    window.dispatchEvent(new Event("pending-money-top-ups-changed"));
+    toast.success("Yêu cầu nạp tiền đã được gửi và đang chờ duyệt");
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : "Không thể gửi yêu cầu nạp tiền");
+  } finally {
+    submittingTopUp.value = false;
+  }
+}
 
 /** The admin dashboard uses its own dark palette, so the header follows it. */
 const isAdminDashboard = computed(() => route.name === "adminDashboard");
@@ -991,10 +1214,15 @@ onMounted(() => {
   window.addEventListener("pending-money-top-ups-changed", refreshPendingTopUpCount);
   document.addEventListener("visibilitychange", refreshPendingTopUpOnVisibility);
   document.addEventListener("click", closeDesktopUserMenuOnOutsideClick);
+  // Drives the top-up cooldown countdown while the modal can be opened.
+  topUpCooldownTimer = setInterval(() => {
+    topUpCooldownNow.value = Date.now();
+  }, 1_000);
 });
 
 onBeforeUnmount(() => {
   if (pendingTopUpRefreshTimer) clearInterval(pendingTopUpRefreshTimer);
+  if (topUpCooldownTimer) clearInterval(topUpCooldownTimer);
   window.removeEventListener("pending-money-top-ups-changed", refreshPendingTopUpCount);
   document.removeEventListener("visibilitychange", refreshPendingTopUpOnVisibility);
   document.removeEventListener("click", closeDesktopUserMenuOnOutsideClick);

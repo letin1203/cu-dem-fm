@@ -110,14 +110,24 @@
                   <em>{{ request.reason || formatDate(request.requestedAt) }}</em>
                 </span>
                 <span class="admin-row__amount">+{{ formatMoney(request.amount) }}</span>
-                <button
-                  type="button"
-                  class="admin-btn"
-                  :disabled="approvingId === request.id"
-                  @click="approveFund(request.id)"
-                >
-                  {{ approvingId === request.id ? 'Đang duyệt…' : 'Duyệt' }}
-                </button>
+                <span class="admin-row__actions">
+                  <button
+                    type="button"
+                    class="admin-btn"
+                    :disabled="approvingId === request.id || cancellingFundId === request.id"
+                    @click="approveFund(request.id)"
+                  >
+                    {{ approvingId === request.id ? 'Đang duyệt…' : 'Duyệt' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="admin-btn admin-btn--danger"
+                    :disabled="approvingId === request.id || cancellingFundId === request.id"
+                    @click="cancelFund(request.id)"
+                  >
+                    {{ cancellingFundId === request.id ? 'Đang hủy…' : 'Hủy' }}
+                  </button>
+                </span>
               </li>
             </ul>
           </article>
@@ -330,6 +340,8 @@ const isAdmin = computed(() => authStore.currentUser?.role === 'admin');
 const activeSection = ref('approvals');
 const loadingSummary = ref(false);
 const approvingId = ref<string | null>(null);
+/** The fund request currently being cancelled, so its buttons disable together. */
+const cancellingFundId = ref<string | null>(null);
 const activatingId = ref<string | null>(null);
 const linkLoadingId = ref<string | null>(null);
 
@@ -529,6 +541,28 @@ const approveFund = async (id: string): Promise<void> => {
     toast.error(error.response?.data?.error || error.message || 'Không thể duyệt');
   } finally {
     approvingId.value = null;
+  }
+};
+
+/**
+ * Cancel a pending contribution.
+ *
+ * A cancelled request is rejected rather than approved, so it never reaches the
+ * fund. It is removed from the list only after the server confirms, leaving the
+ * row visible if the call fails.
+ */
+const cancelFund = async (id: string): Promise<void> => {
+  if (cancellingFundId.value) return;
+  cancellingFundId.value = id;
+  try {
+    const response = await apiClient.cancelFundContribution(id);
+    if (!response.success) throw new Error(response.error || 'Không thể hủy');
+    toast.success('Đã hủy yêu cầu góp quỹ');
+    pendingFunds.value = pendingFunds.value.filter((item) => item.id !== id);
+  } catch (error: any) {
+    toast.error(error.response?.data?.error || error.message || 'Không thể hủy');
+  } finally {
+    cancellingFundId.value = null;
   }
 };
 
@@ -845,6 +879,17 @@ onMounted(loadSummary);
   border-color: rgba(255, 255, 255, 0.18);
 }
 
+.admin-btn--danger {
+  background: rgba(255, 74, 106, 0.14);
+  border-color: rgba(255, 74, 106, 0.55);
+  color: #ff9db0;
+}
+
+.admin-btn--danger:hover:not(:disabled) {
+  filter: none;
+  background: rgba(255, 74, 106, 0.24);
+}
+
 /* ---------- Cards ---------- */
 .admin-grid {
   display: grid;
@@ -1003,6 +1048,12 @@ onMounted(loadSummary);
   font-weight: 700;
   color: #37e0a0;
   font-variant-numeric: tabular-nums;
+}
+
+/* Approve/cancel sit next to each other and wrap as one unit on narrow cards. */
+.admin-row__actions {
+  display: inline-flex;
+  gap: 6px;
 }
 
 .admin-field {

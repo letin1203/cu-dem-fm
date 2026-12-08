@@ -318,10 +318,14 @@ model FundContribution {
   userId       String
   amount       Int
   reason       String
-  status       String   @default("PENDING") // "PENDING", "APPROVED"
+  status       String   @default("PENDING") // "PENDING", "APPROVED", "REJECTED"
   requestedAt  DateTime @default(now())
   approvedAt   DateTime?
   approvedById String?
+  /// Set when staff cancel a pending contribution. The row is kept for audit but
+  /// never counts toward the fund, which only sums APPROVED rows.
+  rejectedAt   DateTime?
+  rejectedById String?
 
   @@index([status, requestedAt])
   @@map("fund_contributions")

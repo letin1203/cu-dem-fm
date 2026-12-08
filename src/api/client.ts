@@ -528,6 +528,11 @@ class ApiClient {
     return this.put(`/fund-contributions/${id}/approve`);
   }
 
+  /** Cancel a pending fund contribution; the row is kept as a rejected audit entry. */
+  async cancelFundContribution(id: string) {
+    return this.delete(`/fund-contributions/${id}`);
+  }
+
   // Matches endpoints
   async getMatches(params?: any) {
     return this.get('/matches', { params });

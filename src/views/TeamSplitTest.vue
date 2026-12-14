@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
     <h1 class="text-2xl font-bold text-gray-900">Test chia team</h1>
     <p class="mt-1 text-sm text-gray-500">
@@ -162,7 +162,7 @@
                 >⭐</span
               ><span
                 class="text-xs text-gray-500"
-                :class="player.tier <= 2 ? 'font-bold text-gray-900' : ''"
+                :class="isLowTier(player.tier) ? 'font-bold text-gray-900' : ''"
                 >T{{ player.tier }}</span
               >
             </button></TransitionGroup
@@ -251,7 +251,7 @@
                         v-else
                         class="mr-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-gray-200 text-xs"
                         >{{ player.name[0] }}</span
-                      ><span class="truncate">{{ player.name }}</span><span v-if="battlePairNumberByPlayerId[player.id]" class="ml-1 shrink-0 text-xs text-red-600" :title="`Cặp Battle #${battlePairNumberByPlayerId[player.id]}`">⚔️ {{ battlePairNumberByPlayerId[player.id] }}</span><span v-if="hopeStarPlayerIds.has(player.id)" class="ml-1 shrink-0 text-sm" title="Ngôi sao hy vọng">⭐</span></div><span class="text-gray-600">{{ player.position }} · <span :class="player.tier <= 2 ? 'font-bold text-gray-900' : ''">T{{ player.tier }}</span></span>
+                      ><span class="truncate">{{ player.name }}</span><span v-if="battlePairNumberByPlayerId[player.id]" class="ml-1 shrink-0 text-xs text-red-600" :title="`Cặp Battle #${battlePairNumberByPlayerId[player.id]}`">⚔️ {{ battlePairNumberByPlayerId[player.id] }}</span><span v-if="hopeStarPlayerIds.has(player.id)" class="ml-1 shrink-0 text-sm" title="Ngôi sao hy vọng">⭐</span></div><span class="text-gray-600">{{ player.position }} · <span :class="isLowTier(player.tier) ? 'font-bold text-gray-900' : ''">T{{ player.tier }}</span></span>
                     </div></TransitionGroup
                   >
                   <p
@@ -507,7 +507,7 @@
                       class="text-xs text-gray-600"
                       >{{ player.position }} ·
                       <span
-                        :class="player.tier <= 2 ? 'font-bold text-gray-900' : ''"
+                        :class="isLowTier(player.tier) ? 'font-bold text-gray-900' : ''"
                         >T{{ player.tier }}</span
                       ></span
                     >
@@ -716,7 +716,7 @@
                   <span class="text-xs text-gray-500"
                     >{{ player.position }} ·
                     <span
-                      :class="player.tier <= 2 ? 'font-bold text-gray-900' : ''"
+                      :class="isLowTier(player.tier) ? 'font-bold text-gray-900' : ''"
                       >T{{ player.tier }}</span
                     ></span
                   >
@@ -791,6 +791,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { apiClient } from "../api/client";
 import { useToast } from "vue-toastification";
 import { toLocalDateKey, useTournamentCalendar } from "../composables/useTournamentCalendar";
+import { isLowTier, tierGroup } from "../utils/tiers";
 
 const toast = useToast();
 type Player = {
@@ -1003,9 +1004,9 @@ const availablePlayers = computed(() =>
   ),
 );
 const groups = [
-  { label: "Tier 1-2", filter: (p: Player) => p.tier <= 2 },
-  { label: "Tier 3-4", filter: (p: Player) => p.tier >= 3 && p.tier <= 4 },
-  { label: "Tier 5-6", filter: (p: Player) => p.tier >= 5 },
+  { label: "Tier 1-2", filter: (p: Player) => isLowTier(p.tier) },
+  { label: "Tier 3-4", filter: (p: Player) => tierGroup(p.tier) >= 3 && tierGroup(p.tier) <= 4 },
+  { label: "Tier 5-6", filter: (p: Player) => tierGroup(p.tier) >= 5 },
 ];
 const selectedPlayers = computed(() =>
   [...selected.value].sort(
@@ -1027,9 +1028,9 @@ const teamSplitModalStyle = computed(() => {
   const maxPlayersPerTeam = Math.ceil(selectedPlayers.value.length / teamCount.value);
   const groupCounts = [
     selectedPlayers.value.filter((player) => isGoalkeeper(player)).length,
-    selectedPlayers.value.filter((player) => !isGoalkeeper(player) && player.tier <= 2).length,
-    selectedPlayers.value.filter((player) => !isGoalkeeper(player) && player.tier >= 3 && player.tier <= 4).length,
-    selectedPlayers.value.filter((player) => !isGoalkeeper(player) && player.tier >= 5).length,
+    selectedPlayers.value.filter((player) => !isGoalkeeper(player) && isLowTier(player.tier)).length,
+    selectedPlayers.value.filter((player) => !isGoalkeeper(player) && tierGroup(player.tier) >= 3 && tierGroup(player.tier) <= 4).length,
+    selectedPlayers.value.filter((player) => !isGoalkeeper(player) && tierGroup(player.tier) >= 5).length,
   ];
   // Tier 3-4 spans two of the five columns, so it fits twice as many per row.
   const tierRows = Math.max(
@@ -1068,7 +1069,7 @@ const splitProgressGroups = computed(() => [
     players: selectedPlayers.value.filter(
       (player) =>
         !isGoalkeeper(player) &&
-        player.tier <= 2 &&
+        isLowTier(player.tier) &&
         !assignedProcessingPlayerIds.value.has(player.id) &&
         !departingProcessingPlayerIds.value.has(player.id),
     ),
@@ -1080,8 +1081,8 @@ const splitProgressGroups = computed(() => [
     players: selectedPlayers.value.filter(
       (player) =>
         !isGoalkeeper(player) &&
-        player.tier >= 3 &&
-        player.tier <= 4 &&
+        tierGroup(player.tier) >= 3 &&
+        tierGroup(player.tier) <= 4 &&
         !assignedProcessingPlayerIds.value.has(player.id) &&
         !departingProcessingPlayerIds.value.has(player.id),
     ),
@@ -1093,7 +1094,7 @@ const splitProgressGroups = computed(() => [
     players: selectedPlayers.value.filter(
       (player) =>
         !isGoalkeeper(player) &&
-        player.tier >= 5 &&
+        tierGroup(player.tier) >= 5 &&
         !assignedProcessingPlayerIds.value.has(player.id) &&
         !departingProcessingPlayerIds.value.has(player.id),
     ),
@@ -1128,7 +1129,7 @@ const simulatedLoserIndex = computed(() =>
     ? simulatedScores.value.indexOf(Math.min(...simulatedScores.value))
     : -1,
 );
-const battleGroup = (player: Player) => (player.tier <= 2 ? 1 : 2);
+const battleGroup = (player: Player) => (isLowTier(player.tier) ? 1 : 2);
 function randomizeBattles() {
   const targetParticipants = Math.max(
     2,
@@ -1499,9 +1500,9 @@ async function splitTeams() {
     );
     const stages = [
       (player: Player) => isGoalkeeper(player),
-      (player: Player) => !isGoalkeeper(player) && player.tier <= 2,
-      (player: Player) => !isGoalkeeper(player) && player.tier >= 3 && player.tier <= 4,
-      (player: Player) => !isGoalkeeper(player) && player.tier >= 5,
+      (player: Player) => !isGoalkeeper(player) && isLowTier(player.tier),
+      (player: Player) => !isGoalkeeper(player) && tierGroup(player.tier) >= 3 && tierGroup(player.tier) <= 4,
+      (player: Player) => !isGoalkeeper(player) && tierGroup(player.tier) >= 5,
     ];
     const tierLabels = ['Đang phân chia GK', 'Tier 1-2', 'Tier 3-4', 'Tier 5-6'];
     for (let index = 0; index < stages.length; index++) {
@@ -1743,3 +1744,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateViewport));
   }
 }
 </style>
+
+
+
+

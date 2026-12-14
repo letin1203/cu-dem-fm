@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-4 sm:space-y-6">
     <!-- Header -->
     <div
@@ -745,7 +745,7 @@
                         >
                         <span
                           class="text-xs"
-                          :class="player.tier <= 2 ? 'font-bold' : ''"
+                          :class="isLowTier(player.tier) ? 'font-bold' : ''"
                           >T{{ player.tier }}</span
                         >
                       </div>
@@ -1999,7 +1999,7 @@
                                 getPositionLabel(player.positionSecond)
                               }}</template
                             ></span
-                          ><span class="text-xs" :class="player.tier <= 2 ? 'font-bold text-gray-900' : ''">T{{ player.tier }}</span>
+                          ><span class="text-xs" :class="isLowTier(player.tier) ? 'font-bold text-gray-900' : ''">T{{ player.tier }}</span>
                         </div>
                       </div>
                     </div>
@@ -2434,7 +2434,7 @@
                           : ''
                       "
                       >{{ getPositionLabel(player.position) }}</span
-                    ><span class="text-xs" :class="player.tier <= 2 ? 'font-bold text-gray-900' : ''">T{{ player.tier }}</span>
+                    ><span class="text-xs" :class="isLowTier(player.tier) ? 'font-bold text-gray-900' : ''">T{{ player.tier }}</span>
                   </div>
                 </div>
               </div>
@@ -3054,7 +3054,7 @@
                           >
                           <span
                             class="text-xs"
-                            :class="player.tier <= 2 ? 'font-bold' : ''"
+                            :class="isLowTier(player.tier) ? 'font-bold' : ''"
                             >T{{ player.tier }}</span
                           >
                         </div>
@@ -3987,7 +3987,7 @@
               Tất cả
             </button>
             <button
-              v-for="tier in 6"
+              v-for="tier in tierFilterOptions"
               :key="tier"
               type="button"
               class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
@@ -6099,7 +6099,7 @@
               </div>
               <span class="text-gray-600"
                 >{{ getPositionLabel(player.position) }} ·
-                <span :class="player.tier <= 2 ? 'font-bold text-gray-900' : ''"
+                <span :class="isLowTier(player.tier) ? 'font-bold text-gray-900' : ''"
                   >T{{ player.tier }}</span
                 ></span
               >
@@ -6214,7 +6214,7 @@
                 ><span class="text-gray-600"
                   >{{ getPositionLabel(player.position) }} ·
                   <span
-                    :class="player.tier <= 2 ? 'font-bold text-gray-900' : ''"
+                    :class="isLowTier(player.tier) ? 'font-bold text-gray-900' : ''"
                     >T{{ player.tier }}</span
                   ></span
                 >
@@ -7441,7 +7441,7 @@
           placeholder="Năm sinh"
         /><select v-model.number="friendForm.tier" required class="form-input">
           <option :value="0">Chọn Tier</option>
-          <option v-for="tier in 6" :key="tier" :value="tier">
+          <option v-for="tier in tierFilterOptions" :key="tier" :value="tier">
             Tier {{ tier }}
           </option>
         </select>
@@ -7543,6 +7543,7 @@ import type {
 } from "../types";
 import { apiClient } from "../api/client";
 import { formatMoney } from "../utils/money";
+import { TIER_VALUES, isLowTier, tierGroup } from "../utils/tiers";
 import {
   canShowFriendInvitePin as sideGamesCanShowFriendInvitePin,
   friendInvitePinState,
@@ -7712,6 +7713,8 @@ const attendanceModalLoading = ref(false);
 const playerAttendanceLoading = ref<Set<string>>(new Set());
 const attendancePlayerNameFilter = ref("");
 const attendancePlayerTierFilter = ref<number | null>(null);
+/** Selectable tiers (1..6.5 in half steps) for the filter and the friend form. */
+const tierFilterOptions = [...TIER_VALUES];
 const attendanceSortByTier = ref(false);
 const teamPreviewSortByTier = ref(true);
 const attendanceFieldTab = ref<"FIELD_5" | "FIELD_7">("FIELD_7");
@@ -10063,12 +10066,11 @@ const isCurrentUsersFriend = (player: any): boolean =>
   Boolean(
     player.friendOwnerId && player.friendOwnerId === authStore.currentUser?.id,
   );
+// A half tier belongs to the whole tier below it, so 2.5 pairs with Tier 1-2.
 const isSameChallengeTierRange = (
   firstTier: number,
   secondTier: number,
-): boolean =>
-  (firstTier >= 1 && firstTier <= 2 && secondTier >= 1 && secondTier <= 2) ||
-  (firstTier >= 3 && firstTier <= 6 && secondTier >= 3 && secondTier <= 6);
+): boolean => isLowTier(firstTier) === isLowTier(secondTier);
 const isPendingOutgoingChallengeTarget = (
   tournamentId: string,
   player: any,
@@ -10873,7 +10875,7 @@ const liveSplitProgressGroups = computed(() => {
       step: 2,
       span: 1,
       players: visible(
-        (player) => !isGoalkeeper(player.position) && player.tier <= 2,
+        (player) => !isGoalkeeper(player.position) && isLowTier(player.tier),
       ),
     },
     {
@@ -10883,8 +10885,8 @@ const liveSplitProgressGroups = computed(() => {
       players: visible(
         (player) =>
           !isGoalkeeper(player.position) &&
-          player.tier >= 3 &&
-          player.tier <= 4,
+          tierGroup(player.tier) >= 3 &&
+          tierGroup(player.tier) <= 4,
       ),
     },
     {
@@ -10892,7 +10894,7 @@ const liveSplitProgressGroups = computed(() => {
       step: 4,
       span: 1,
       players: visible(
-        (player) => !isGoalkeeper(player.position) && player.tier >= 5,
+        (player) => !isGoalkeeper(player.position) && tierGroup(player.tier) >= 5,
       ),
     },
   ];
@@ -11080,19 +11082,21 @@ const playLiveTeamSplit = async (
       title: "Rải đều Tier 1–2",
       description: "Rải đều các cầu thủ Tier 1 và Tier 2.",
       filter: (player: any) =>
-        !isGoalkeeper(player.position) && player.tier <= 2,
+        !isGoalkeeper(player.position) && isLowTier(player.tier),
     },
     {
       title: "Cân bằng Tier 3–4",
       description: "Bổ sung nhóm Tier trung bình để cân bằng đội.",
       filter: (player: any) =>
-        !isGoalkeeper(player.position) && player.tier >= 3 && player.tier <= 4,
+        !isGoalkeeper(player.position) &&
+        tierGroup(player.tier) >= 3 &&
+        tierGroup(player.tier) <= 4,
     },
     {
       title: "Cân bằng Tier 5–6",
       description: "Hoàn thiện đội hình và tối ưu Tier trung bình.",
       filter: (player: any) =>
-        !isGoalkeeper(player.position) && player.tier >= 5,
+        !isGoalkeeper(player.position) && tierGroup(player.tier) >= 5,
     },
   ];
 
@@ -13491,3 +13495,8 @@ const getDetailedMoneyChange = (
   }
 }
 </style>
+
+
+
+
+

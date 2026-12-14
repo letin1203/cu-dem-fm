@@ -5,6 +5,7 @@ import type {
   TeamGenerationResult,
   TeamSwapStep,
 } from './teamGeneration';
+import { isLowTier, isTopTier, tierGroup } from '../lib/tiers';
 
 /**
  * Execution-graph model returned to the "AI chia team" spider-web UI.
@@ -148,10 +149,10 @@ export const buildAiSplitGraph = (input: {
 
   const totalTierByTeam = result.teams.map((team) => team.totalTier);
   const lowTierByTeam = result.teams.map(
-    (team) => team.players.filter((player) => player.tier <= 2).length,
+    (team) => team.players.filter((player) => isLowTier(player.tier)).length,
   );
   const tierOneByTeam = result.teams.map(
-    (team) => team.players.filter((player) => player.tier === 1).length,
+    (team) => team.players.filter((player) => isTopTier(player.tier)).length,
   );
   const totalTierSpread = totalTierByTeam.length
     ? Math.max(...totalTierByTeam) - Math.min(...totalTierByTeam)
@@ -173,16 +174,17 @@ export const buildAiSplitGraph = (input: {
   const tiers = [...tierCounts.keys()].sort((first, second) => first - second);
 
   /*
-   * Tiers are grouped into merged cards so the top row stays compact:
-   *   "Tier 1-2", "Tier 3", "Tier 4", "Tier 5-6"
+   * Tiers are grouped into merged cards so the top row stays compact, using the
+   * same grouping as the split itself: a half tier belongs to the whole tier
+   * below it, so 1.5 appears on the "Tier 1-2" card and 2.5 also belongs there.
    * A group only appears when at least one of its tiers has players, and it
    * carries the union of their rosters.
    */
   const TIER_GROUPS: Array<{ label: string; tiers: number[] }> = [
-    { label: 'Tier 1-2', tiers: [1, 2] },
-    { label: 'Tier 3', tiers: [3] },
-    { label: 'Tier 4', tiers: [4] },
-    { label: 'Tier 5-6', tiers: [5, 6] },
+    { label: 'Tier 1-2', tiers: tiers.filter((tier) => tierGroup(tier) <= 2) },
+    { label: 'Tier 3', tiers: tiers.filter((tier) => tierGroup(tier) === 3) },
+    { label: 'Tier 4', tiers: tiers.filter((tier) => tierGroup(tier) === 4) },
+    { label: 'Tier 5-6', tiers: tiers.filter((tier) => tierGroup(tier) >= 5) },
   ];
 
   const tierNodeIds = new Map<number, string>();

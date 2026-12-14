@@ -38,7 +38,9 @@ export const createPlayerSchema = z.object({
   position: z.string().min(1, 'Position is required'),
   positionSecond: z.string().optional().nullable(),
   yearOfBirth: z.number().int().min(1950).max(new Date().getFullYear()),
-  tier: z.number().int().min(1).max(6).default(6),
+  tier: z.number().min(1).max(6.5).refine((value) => Number.isInteger(value * 2), {
+    message: 'Tier phải là bội số của 0.5 trong khoảng 1 đến 6.5',
+  }).default(6),
   money: z.number().int().min(0).default(0),
   avatar: z.string().url().optional(),
   teamId: z.string().optional(),

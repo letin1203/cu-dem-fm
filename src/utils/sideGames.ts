@@ -1,4 +1,6 @@
-export type InviteDirection = 'SENT' | 'RECEIVED';
+﻿export type InviteDirection = 'SENT' | 'RECEIVED';
+
+import { isLowTier } from './tiers';
 
 export interface SideGameInvite {
   id: string;
@@ -98,7 +100,7 @@ export const canShowFriendInvitePin = (options: {
     !player.challenge &&
     !self.friendInvite &&
     !player.friendInvite &&
-    !(selfTier <= 2 && (player.tier ?? 0) <= 2)
+    !(isLowTier(selfTier) && isLowTier(player.tier ?? 0))
   );
 };
 
@@ -134,3 +136,4 @@ export const friendInvitePinState = (options: {
     return 'UNILATERAL';
   return 'AVAILABLE';
 };
+

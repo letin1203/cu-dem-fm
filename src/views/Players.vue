@@ -374,10 +374,10 @@
           </div>
           
           <div>
-            <label class="form-label">Tier (1-6, Tier 1 mạnh nhất)</label>
+            <label class="form-label">Tier (1–6.5, Tier 1 mạnh nhất)</label>
             <select v-model="formData.tier" required class="form-input">
               <option value="">Chọn Tier</option>
-              <option v-for="tier in 6" :key="tier" :value="tier">Tier {{ tier }}</option>
+              <option v-for="tier in tierOptions" :key="tier" :value="tier">Tier {{ tier }}</option>
             </select>
           </div>
           
@@ -448,6 +448,7 @@ import PlayerProfilePanel from '../components/PlayerProfilePanel.vue'
 import ConfirmationModal from '../components/ConfirmationModal.vue'
 import type { Player, PlayerMoneyHistory } from '../types'
 import { formatMoney } from '../utils/money'
+import { TIER_VALUES } from '../utils/tiers'
 
 const playersStore = usePlayersStore()
 const teamsStore = useTeamsStore()
@@ -490,7 +491,7 @@ const inactiveConfirmationMessage = computed(() => {
   return `${playerDescription} Cầu thủ sẽ bị ẩn khỏi Danh sách cầu thủ, không thể được admin/mod điểm danh hoặc tham gia giải đấu mới. Số dư và toàn bộ lịch sử vẫn được giữ lại. Bạn có thể kích hoạt lại cầu thủ từ tab Cầu thủ inactive trong trang Duyệt.`
 })
 
-const tierOptions = [1, 2, 3, 4, 5, 6]
+const tierOptions = [...TIER_VALUES]
 const positionOptions = [
   { value: 'GK', label: 'GK - Thủ môn' },
   { value: 'DEF', label: 'DEF - Hậu vệ' },
@@ -610,7 +611,7 @@ function submitForm() {
     position: formData.value.position,
     positionSecond: formData.value.positionSecond || null,
     yearOfBirth: parseInt(formData.value.yearOfBirth),
-    tier: parseInt(formData.value.tier),
+    tier: parseFloat(formData.value.tier),
     teamId: undefined, // Remove team assignment from player creation
     stats: {
       gamesPlayed: 0,

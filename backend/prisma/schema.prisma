@@ -45,7 +45,7 @@ model Player {
   position    String
   positionSecond String?
   yearOfBirth Int
-  tier        Int      @default(1)
+  tier        Float    @default(1)
   money       Int      @default(0)
   isActive    Boolean  @default(true)
   avatar      String?

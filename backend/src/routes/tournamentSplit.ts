@@ -1,8 +1,9 @@
-import { Router, Response } from 'express';
+﻿import { Router, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { findTeamSplitConstraintViolations } from '../lib/tournamentRules';
 import { buildBalancedTeams } from '../services/teamGeneration';
 import { buildAiSplitGraph } from '../services/aiTeamSplit';
+import { isLowTier } from '../lib/tiers';
 import { authenticate, authorize, AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();
@@ -244,7 +245,7 @@ const persistTeams = async (
       ...team,
       players: teamData.players,
       totalTier: teamData.totalTier,
-      tier9Plus: teamData.players.filter((player) => player.tier <= 2).length,
+      tier9Plus: teamData.players.filter((player) => isLowTier(player.tier)).length,
     });
   }
 
@@ -629,3 +630,4 @@ router.post(
 );
 
 export { router as tournamentSplitRoutes };
+

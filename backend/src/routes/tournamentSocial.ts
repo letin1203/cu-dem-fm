@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+﻿import { Router, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticate, AuthenticatedRequest } from '../middleware/auth';
 import {
@@ -10,6 +10,7 @@ import {
   orderSwapQueue,
   swapQueueBlockMessage,
 } from '../services/swapQueue';
+import { isLowTier, isValidTier, tierGroup } from '../lib/tiers';
 import { checkUnilateralLimits } from '../lib/unilateralChallenge';
 
 const router = Router();
@@ -378,8 +379,9 @@ router.post('/:id/challenges', authenticate, async (req: AuthenticatedRequest, r
       prisma.tournamentPlayerAttendance.findUnique({ where: { tournamentId_playerId: { tournamentId: tournament.id, playerId: targetPlayerId } } }),
     ]);
     const shareAField = requesterAttendance?.status === 'ATTEND' && targetAttendance?.status === 'ATTEND' && ((requesterAttendance.field5 && targetAttendance.field5) || (requesterAttendance.field7 && targetAttendance.field7));
+    // A half tier belongs to the whole tier below it, so 2.5 counts as Tier 2.
     const getChallengeTierGroup = (tier: number): 'TIER_1_2' | 'TIER_3_6' | null =>
-      tier >= 1 && tier <= 2 ? 'TIER_1_2' : tier >= 3 && tier <= 6 ? 'TIER_3_6' : null;
+      !isValidTier(tier) ? null : tierGroup(tier) <= 2 ? 'TIER_1_2' : 'TIER_3_6';
     const requesterTierGroup = requester ? getChallengeTierGroup(requester.tier) : null;
     const targetTierGroup = target ? getChallengeTierGroup(target.tier) : null;
     if (!requester || !target || !requesterTierGroup || requesterTierGroup !== targetTierGroup || !shareAField) { res.status(400).json({ success: false, error: 'Hai cầu thủ phải cùng nhóm Tier (Tier 1–2 hoặc Tier 3–6) và cùng đăng ký ít nhất một sân' }); return; }
@@ -481,8 +483,9 @@ router.post('/:id/challenges/unilateral', authenticate, async (req: Authenticate
       prisma.tournamentPlayerAttendance.findUnique({ where: { tournamentId_playerId: { tournamentId: tournament.id, playerId: targetPlayerId } } }),
     ]);
     const shareAField = requesterAttendance?.status === 'ATTEND' && targetAttendance?.status === 'ATTEND' && ((requesterAttendance.field5 && targetAttendance.field5) || (requesterAttendance.field7 && targetAttendance.field7));
+    // A half tier belongs to the whole tier below it, so 2.5 counts as Tier 2.
     const getChallengeTierGroup = (tier: number): 'TIER_1_2' | 'TIER_3_6' | null =>
-      tier >= 1 && tier <= 2 ? 'TIER_1_2' : tier >= 3 && tier <= 6 ? 'TIER_3_6' : null;
+      !isValidTier(tier) ? null : tierGroup(tier) <= 2 ? 'TIER_1_2' : 'TIER_3_6';
     const requesterTierGroup = requester ? getChallengeTierGroup(requester.tier) : null;
     const targetTierGroup = target ? getChallengeTierGroup(target.tier) : null;
     if (!requester || !target || !requesterTierGroup || requesterTierGroup !== targetTierGroup || !shareAField) { res.status(400).json({ success: false, error: 'Hai cầu thủ phải cùng nhóm Tier (Tier 1–2 hoặc Tier 3–6) và cùng đăng ký ít nhất một sân' }); return; }
@@ -662,7 +665,7 @@ router.post('/:id/friend-invites', authenticate, async (req: AuthenticatedReques
       prisma.tournamentFriendInvite.findFirst({ where: { tournamentId: tournament.id, status: { in: ['PENDING', 'ACCEPTED'] }, OR: [{ requesterPlayerId: user.playerId }, { targetPlayerId: user.playerId }, { requesterPlayerId: targetPlayerId }, { targetPlayerId: targetPlayerId }] } }),
     ]);
     const sharedField = requesterAttendance?.status === 'ATTEND' && targetAttendance?.status === 'ATTEND' && ((requesterAttendance.field5 && targetAttendance.field5) || (requesterAttendance.field7 && targetAttendance.field7));
-    if (!requester || !target || !sharedField || requester.tier < 1 || requester.tier > 6 || target.tier < 1 || target.tier > 6 || (requester.tier <= 2 && target.tier <= 2)) { res.status(400).json({ success: false, error: 'Chỉ rủ được cầu thủ đăng ký chung sân; Tier 1–2 không rủ nhau' }); return; }
+    if (!requester || !target || !sharedField || !isValidTier(requester.tier) || !isValidTier(target.tier) || (isLowTier(requester.tier) && isLowTier(target.tier))) { res.status(400).json({ success: false, error: 'Chỉ rủ được cầu thủ đăng ký chung sân; Tier 1–2 không rủ nhau' }); return; }
     if (activeChallenge || activeInvite) {
       // Either side game may be a one-sided row aimed at this player. Generic
       // wording is then required, otherwise the specific error would confirm the
@@ -708,7 +711,7 @@ router.post('/:id/friend-invites/unilateral', authenticate, async (req: Authenti
       prisma.tournamentPlayerAttendance.findUnique({ where: { tournamentId_playerId: { tournamentId: tournament.id, playerId: targetPlayerId } } }),
     ]);
     const sharedField = requesterAttendance?.status === 'ATTEND' && targetAttendance?.status === 'ATTEND' && ((requesterAttendance.field5 && targetAttendance.field5) || (requesterAttendance.field7 && targetAttendance.field7));
-    if (!requester || !target || !sharedField || requester.tier < 1 || requester.tier > 6 || target.tier < 1 || target.tier > 6 || (requester.tier <= 2 && target.tier <= 2)) { res.status(400).json({ success: false, error: 'Chỉ rủ được cầu thủ đăng ký chung sân; Tier 1–2 không rủ nhau' }); return; }
+    if (!requester || !target || !sharedField || !isValidTier(requester.tier) || !isValidTier(target.tier) || (isLowTier(requester.tier) && isLowTier(target.tier))) { res.status(400).json({ success: false, error: 'Chỉ rủ được cầu thủ đăng ký chung sân; Tier 1–2 không rủ nhau' }); return; }
 
     const bothPlayers = [{ requesterPlayerId: user.playerId }, { targetPlayerId: user.playerId }, { requesterPlayerId: targetPlayerId }, { targetPlayerId: targetPlayerId }];
     const [activeChallenge, activeInvite] = await Promise.all([
@@ -962,3 +965,5 @@ router.delete('/:id/deadmatches/:opponentTeamId', authenticate, async (req: Auth
 });
 
 export { router as tournamentSocialRoutes };
+
+

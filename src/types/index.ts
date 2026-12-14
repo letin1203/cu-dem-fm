@@ -4,7 +4,7 @@
   position: string
   positionSecond?: string | null
   yearOfBirth: number
-  tier: number // Tier rating from 1-6; Tier 1 is strongest
+  tier: number // Tier rating from 1 to 6.5 in half steps; Tier 1 is strongest
   money: number // Player's money/value
   isActive?: boolean
   teamId?: string
@@ -289,5 +289,6 @@ export interface TournamentTeamPlayer {
   team: Team
   assignedAt: string | Date
 }
+
 
 

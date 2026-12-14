@@ -1,8 +1,11 @@
+import { isLowTier, isTopTier, sortedTierValues, tierGroup } from '../lib/tiers';
+
 export interface TeamGenerationPlayer {
   id: string;
   name: string;
   position: string;
   positionSecond: string | null;
+  /** 1..6.5 in half steps; a half tier belongs to the whole tier below it. */
   tier: number;
   avatar: string | null;
 }
@@ -158,7 +161,7 @@ export function generateBalancedTeams(
   const add = (teamIndex: number, player: TeamGenerationPlayer, lock = false) => {
     teams[teamIndex].players.push(player);
     teams[teamIndex].totalTier += player.tier;
-    if (lock || player.tier <= 2) teams[teamIndex].lockedPlayers.add(player.id);
+    if (lock || isLowTier(player.tier)) teams[teamIndex].lockedPlayers.add(player.id);
     trace?.allocations?.push({
       playerId: player.id,
       playerName: player.name,
@@ -206,7 +209,22 @@ export function generateBalancedTeams(
   const countTier = (team: GeneratedTeam, tier: number) =>
     team.players.filter((player) => player.tier === tier).length;
   const countLowTier = (team: GeneratedTeam) =>
-    team.players.filter((player) => player.tier <= 2).length;
+    team.players.filter((player) => isLowTier(player.tier)).length;
+  const countTopTier = (team: GeneratedTeam) =>
+    team.players.filter((player) => isTopTier(player.tier)).length;
+
+  /*
+   * The passes below walk the exact tier values that are present, strongest
+   * first, instead of a 1..6 integer loop. With half tiers (1.5, 2.5 ...) an
+   * integer loop would silently skip every fractional player, so those players
+   * would never be allocated at all.
+   */
+  const presentTiers = sortedTierValues().filter((tier) =>
+    remaining.some((player) => player.tier === tier),
+  );
+  const lowTiers = presentTiers.filter(isLowTier);
+  const highTiers = presentTiers.filter((tier) => !isLowTier(tier));
+  const firstFlexibleTier = highTiers[0];
 
   // Tiers 1-2 are protected: their even spread is decided here and must not be
   // overridden by team capacity.
@@ -214,9 +232,9 @@ export function generateBalancedTeams(
   phase(
     'tier-1-2',
     'Rải đều Tier 1–2',
-    'Rải đều các cầu thủ Tier 1 và Tier 2, ưu tiên đội chưa có Tier 1.',
+    'Rải đều các cầu thủ Tier 1 và Tier 2 (kể cả tier lẻ), ưu tiên đội chưa có Tier 1.',
     () => {
-      for (let tier = 1; tier <= 2; tier++) {
+      for (const tier of lowTiers) {
         for (const player of shuffled(remaining.filter((candidate) => candidate.tier === tier))) {
           const lowCounts = teams.map(countLowTier);
           const spreadAfterAdding = (index: number) => {
@@ -228,7 +246,9 @@ export function generateBalancedTeams(
           candidates.sort((a, b) => {
             const spreadDifference = spreadAfterAdding(a.index) - spreadAfterAdding(b.index);
             if (spreadDifference) return spreadDifference;
-            const tierOneDifference = countTier(a.team, 1) - countTier(b.team, 1);
+            // Spread the Tier 1 group (1 and 1.5) evenly first, then the exact
+            // tier, so 1.5 players fill teams that 1 players did not cover.
+            const tierOneDifference = countTopTier(a.team) - countTopTier(b.team);
             if (tierOneDifference) return tierOneDifference;
             const tierDifference = countTier(a.team, tier) - countTier(b.team, tier);
             if (tierDifference) return tierDifference;
@@ -242,7 +262,7 @@ export function generateBalancedTeams(
     },
     () => ({
       lowTierSpread: Math.max(...teams.map(countLowTier)) - Math.min(...teams.map(countLowTier)),
-      tierOneSpread: Math.max(...teams.map((team) => countTier(team, 1))) - Math.min(...teams.map((team) => countTier(team, 1))),
+      tierOneSpread: Math.max(...teams.map(countTopTier)) - Math.min(...teams.map(countTopTier)),
     }),
   );
 
@@ -252,16 +272,16 @@ export function generateBalancedTeams(
     'Cân bằng Tier 3–6',
     'Bổ sung nhóm Tier trung bình, ưu tiên đội còn thiếu người.',
     () => {
-      for (let tier = 3; tier <= 6; tier++) {
+      for (const tier of highTiers) {
         for (const player of shuffled(remaining.filter((candidate) => candidate.tier === tier))) {
           const eligible = teams
             .map((team, index) => ({ team, index }))
             .filter(({ team, index }) => team.players.length < targets[index]);
           const pool = eligible.length ? eligible : teams.map((team, index) => ({ team, index }));
           let candidates = pool;
-          if (tier === 3) {
-            // Tier 3 is the first flexible balancing tier. Teams that already
-            // received more Tier 1-2 players should receive fewer Tier 3 players.
+          if (tier === firstFlexibleTier) {
+            // The first flexible tier is the turning point. Teams that already
+            // received more Tier 1-2 players should receive fewer of them.
             const minLowTierCount = Math.min(...pool.map(({ team }) => countLowTier(team)));
             candidates = pool.filter(({ team }) => countLowTier(team) === minLowTierCount);
           }
@@ -286,7 +306,7 @@ export function generateBalancedTeams(
   // undone. The balance pass below may still exchange a Tier 1/2 player with
   // another Tier 1/2 player of the same tier, which keeps the T1+T2 spread
   // intact while letting the averages converge.
-  teams.flatMap((team) => team.players).filter((player) => player.tier <= 2)
+  teams.flatMap((team) => team.players).filter((player) => isLowTier(player.tier))
     .forEach((player) => teams.find((team) => team.players.some((candidate) => candidate.id === player.id))?.lockedPlayers.add(player.id));
 
   const averageSpread = (totals: number[]) => {
@@ -348,9 +368,9 @@ export function generateBalancedTeams(
     let bestStepLength = 0;
 
     const lowTierCounts = (): number[] =>
-      teams.map((team) => team.players.filter((player) => player.tier <= 2).length);
+      teams.map((team) => team.players.filter((player) => isLowTier(player.tier)).length);
     const tierOneCounts = (): number[] =>
-      teams.map((team) => team.players.filter((player) => player.tier === 1).length);
+      teams.map((team) => team.players.filter((player) => isTopTier(player.tier)).length);
     const swappable = (a: number, b: number, ai: number, bi: number): boolean => {
       const first = teams[a].players[ai];
       const second = teams[b].players[bi];
@@ -363,13 +383,13 @@ export function generateBalancedTeams(
       if (firstLocked || secondLocked) return false;
       // Never let a swap push the T1+T2 spread beyond one player.
       const lows = lowTierCounts();
-      lows[a] += (second.tier <= 2 ? 1 : 0) - (first.tier <= 2 ? 1 : 0);
-      lows[b] += (first.tier <= 2 ? 1 : 0) - (second.tier <= 2 ? 1 : 0);
+      lows[a] += (isLowTier(second.tier) ? 1 : 0) - (isLowTier(first.tier) ? 1 : 0);
+      lows[b] += (isLowTier(first.tier) ? 1 : 0) - (isLowTier(second.tier) ? 1 : 0);
       if (Math.max(...lows) - Math.min(...lows) > 1) return false;
-      // Tier 1 must stay evenly spread as well.
+      // Tier 1 group (1 and 1.5) must stay evenly spread as well.
       const tierOnes = tierOneCounts();
-      tierOnes[a] += (second.tier === 1 ? 1 : 0) - (first.tier === 1 ? 1 : 0);
-      tierOnes[b] += (first.tier === 1 ? 1 : 0) - (second.tier === 1 ? 1 : 0);
+      tierOnes[a] += (isTopTier(second.tier) ? 1 : 0) - (isTopTier(first.tier) ? 1 : 0);
+      tierOnes[b] += (isTopTier(first.tier) ? 1 : 0) - (isTopTier(second.tier) ? 1 : 0);
       if (Math.max(...tierOnes) - Math.min(...tierOnes) > 1) return false;
       return canSwap(first, second);
     };
@@ -519,7 +539,10 @@ export function generateBalancedTeams(
             for (let replacementIndex = 0; replacementIndex < teams[destinationIndex].players.length; replacementIndex++) {
               const replacement = teams[destinationIndex].players[replacementIndex];
               if (isGoalkeeper(player) !== isGoalkeeper(replacement)) continue;
-              if ((player.tier <= 2 || replacement.tier <= 2) && player.tier !== replacement.tier) continue;
+              // Strong players keep their exact tier when swapped, so the even
+              // spread of the Tier 1-2 group survives. A half tier is its own
+              // value: 2 must not be traded for 2.5.
+              if ((isLowTier(player.tier) || isLowTier(replacement.tier)) && player.tier !== replacement.tier) continue;
               const playerPartnerId = battlePartnerById.get(player.id);
               const replacementPartnerId = battlePartnerById.get(replacement.id);
               if (playerPartnerId && teams[destinationIndex].players.some((candidate) => candidate.id === playerPartnerId)) continue;

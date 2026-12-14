@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div v-if="loading" class="flex items-center justify-center py-8">
     <div
       class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"
@@ -60,7 +60,7 @@
                 :key="star"
                 class="w-4 h-4 flex items-center justify-center"
                 :class="
-                  star <= 7 - playerProfile.tier
+                  star <= Math.round(7 - playerProfile.tier)
                     ? 'text-yellow-400'
                     : 'text-gray-300'
                 "
@@ -68,7 +68,7 @@
               >
             </div>
             <span class="text-sm text-gray-600 ml-2"
-              >(Tier {{ playerProfile.tier }}/6)</span
+              >(Tier {{ playerProfile.tier }})</span
             >
           </div>
         </div>
@@ -1307,3 +1307,4 @@ watch(
 
 defineExpose({ refresh: load });
 </script>
+

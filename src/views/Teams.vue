@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-4 sm:space-y-6">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-3 sm:space-y-0">
@@ -218,7 +218,7 @@
               <div class="flex items-center space-x-2">
                 <div class="text-sm flex">
                   <div 
-                    v-for="star in player.tier" 
+                    v-for="star in Math.round(player.tier)" 
                     :key="star"
                     class="w-3 h-3 text-yellow-400"
                   >
@@ -432,3 +432,4 @@ async function confirmDeleteTeam() {
   deleteTeamId.value = null
 }
 </script>
+

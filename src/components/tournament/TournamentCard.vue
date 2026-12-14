@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow duration-200">
     <div class="p-4 sm:p-6">
       <!-- Tournament Header -->
@@ -307,6 +307,7 @@
 import { computed, ref } from 'vue'
 import { useAuthStore } from '../../stores/auth'
 import type { Tournament } from '../../types'
+import { isLowTier } from '../../utils/tiers'
 
 interface Props {
   tournament: Tournament
@@ -440,7 +441,7 @@ const getTeamGoalkeeperCount = (teamId: string) => {
 }
 
 const getTeamTier9PlusCount = (teamId: string) => {
-  return getTeamPlayers(teamId).filter(player => player.tier <= 2).length
+  return getTeamPlayers(teamId).filter(player => isLowTier(player.tier)).length
 }
 
 const getTeamTotalTier = (teamId: string) => {
@@ -545,3 +546,4 @@ const emit = defineEmits<{
   'open-scores': [tournamentId: string]
 }>()
 </script>
+

@@ -90,11 +90,13 @@
     <div v-else>
       <!-- Ongoing Tournament Tab -->
       <div v-if="activeFilter === 'Đang diễn ra'">
-        <div
-          v-if="ongoingTournament"
-          class="card transition-colors duration-200"
-          :class="getCardBackgroundClass(ongoingTournament.id)"
-        >
+        <div v-if="ongoingTournaments.length > 0" class="space-y-4 sm:space-y-6">
+          <div
+            v-for="ongoingTournament in ongoingTournaments"
+            :key="ongoingTournament.id"
+            class="card transition-colors duration-200"
+            :class="getCardBackgroundClass(ongoingTournament.id)"
+          >
           <div class="flex flex-col space-y-4">
             <!-- Tournament Info -->
             <div
@@ -118,7 +120,7 @@
                       class="inline-flex h-6 w-6 items-center justify-center rounded-full text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-800"
                       title="Luật chơi"
                       aria-label="Luật chơi"
-                      @click="showTournamentCalculationInfoModal = true"
+                      @click="openTournamentCalculationInfoModal(ongoingTournament)"
                     >
                       <svg
                         class="h-5 w-5"
@@ -2521,6 +2523,7 @@
               </button>
             </div>
           </div>
+          </div>
         </div>
         <div v-else class="text-center py-8">
           <p class="text-gray-600">Không có giải hằng tuần đang diễn ra</p>
@@ -3272,7 +3275,7 @@
   </div>
 
   <div
-    v-if="showTournamentCalculationInfoModal && ongoingTournament"
+    v-if="showTournamentCalculationInfoModal && calculationInfoTournament"
     class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto overscroll-contain bg-black/50 p-4"
   >
     <div
@@ -3289,7 +3292,7 @@
           >
             Luật chơi
           </h3>
-          <p class="text-sm text-gray-500">{{ ongoingTournament.name }}</p>
+          <p class="text-sm text-gray-500">{{ calculationInfoTournament.name }}</p>
         </div>
         <button
           type="button"
@@ -3308,7 +3311,7 @@
               • Chọn <strong>Tham gia</strong> khi giải đang mở đăng ký; hệ
               thống sẽ lưu thời điểm đăng ký.
             </li>
-            <li v-if="!ongoingTournament.selfFunded">
+            <li v-if="!calculationInfoTournament.selfFunded">
               • Cầu thủ có số dư âm vẫn có thể tự đăng ký nếu số dư cộng tiền
               nạp đang chờ duyệt không âm.
             </li>
@@ -3319,9 +3322,9 @@
                 >Chốt hủy:
                 {{
                   formatCancellationDeadline(
-                    ongoingTournament.cancellationDeadline ||
+                    calculationInfoTournament.cancellationDeadline ||
                       getDefaultCancellationDeadline(
-                        ongoingTournament.startDate,
+                        calculationInfoTournament.startDate,
                       ),
                   )
                 }}</strong
@@ -3339,7 +3342,7 @@
           </ul>
         </section>
         <section
-          v-if="ongoingTournament.selfFunded"
+          v-if="calculationInfoTournament.selfFunded"
           class="rounded-lg border border-violet-200 bg-violet-50 p-4"
         >
           <h4 class="font-semibold text-violet-900">2. Giải tự túc</h4>
@@ -3355,7 +3358,7 @@
             <li>• Kết quả giải không ảnh hưởng đến Tiền Quỹ.</li>
           </ul>
         </section>
-        <section v-if="!ongoingTournament.selfFunded">
+        <section v-if="!calculationInfoTournament.selfFunded">
           <h4 class="font-semibold text-gray-900">
             2. Ngôi sao hy vọng đội mình thắng
           </h4>
@@ -3373,7 +3376,7 @@
             </li>
           </ul>
         </section>
-        <section v-if="!ongoingTournament.selfFunded">
+        <section v-if="!calculationInfoTournament.selfFunded">
           <h4 class="font-semibold text-gray-900">3. Uống nước</h4>
           <ul class="mt-2 space-y-1 leading-6">
             <li>
@@ -3390,31 +3393,31 @@
             </li>
           </ul>
         </section>
-        <section v-if="!ongoingTournament.selfFunded">
+        <section v-if="!calculationInfoTournament.selfFunded">
           <h4 class="font-semibold text-gray-900">4. Chi phí cơ bản</h4>
           <div class="mt-2 space-y-1 rounded-lg bg-gray-50 p-3">
             <div class="flex justify-between gap-3">
               <span>Chi phí sân</span
               ><strong>{{
-                formatMoney(getTournamentStadiumCost(ongoingTournament))
+                formatMoney(getTournamentStadiumCost(calculationInfoTournament))
               }}</strong>
             </div>
             <div class="flex justify-between gap-3">
               <span>Chi phí phát sinh</span
               ><strong>{{
                 formatMoney(
-                  getTournamentAdditionalCostsTotal(ongoingTournament.id),
+                  getTournamentAdditionalCostsTotal(calculationInfoTournament.id),
                 )
               }}</strong>
             </div>
             <div
-              v-if="getEstimateAdditionalCost(ongoingTournament.id) > 0"
+              v-if="getEstimateAdditionalCost(calculationInfoTournament.id) > 0"
               class="flex justify-between gap-3 text-purple-700"
             >
               <span>Tạm tính chi phí phát sinh</span
               ><strong
                 >+{{
-                  formatMoney(getEstimateAdditionalCost(ongoingTournament.id))
+                  formatMoney(getEstimateAdditionalCost(calculationInfoTournament.id))
                 }}</strong
               >
             </div>
@@ -3422,18 +3425,18 @@
               <span>Trừ tiền tài trợ</span
               ><strong
                 >-{{
-                  formatMoney(getTournamentSponsorMoney(ongoingTournament))
+                  formatMoney(getTournamentSponsorMoney(calculationInfoTournament))
                 }}</strong
               >
             </div>
             <div
-              v-if="getTournamentFundContribution(ongoingTournament) > 0"
+              v-if="getTournamentFundContribution(calculationInfoTournament) > 0"
               class="flex justify-between gap-3 text-indigo-700"
             >
               <span>Trừ phần trích quỹ</span
               ><strong
                 >-{{
-                  formatMoney(getTournamentFundContribution(ongoingTournament))
+                  formatMoney(getTournamentFundContribution(calculationInfoTournament))
                 }}</strong
               >
             </div>
@@ -3442,25 +3445,25 @@
             >
               <span>Tổng cần chia tạm tính</span
               ><span>{{
-                formatMoney(calculateDisplayEstimateNet(ongoingTournament.id))
+                formatMoney(calculateDisplayEstimateNet(calculationInfoTournament.id))
               }}</span>
             </div>
           </div>
         </section>
-        <section v-if="!ongoingTournament.selfFunded">
+        <section v-if="!calculationInfoTournament.selfFunded">
           <h4 class="font-semibold text-gray-900">5. Số tiền mỗi cầu thủ</h4>
           <p class="mt-1 leading-6">
             Tổng cần chia được chia cho số cầu thủ tham gia và làm tròn lên bội
             số 5.000 ₫.
           </p>
           <p
-            v-if="getCostEstimateInfo(ongoingTournament.id).registered"
+            v-if="getCostEstimateInfo(calculationInfoTournament.id).registered"
             class="mt-2 rounded-lg bg-primary-50 p-3 font-medium text-primary-800"
           >
-            Tạm tính {{ getCostEstimateInfo(ongoingTournament.id).divisor }} cầu
+            Tạm tính {{ getCostEstimateInfo(calculationInfoTournament.id).divisor }} cầu
             thủ:
             {{
-              formatMoney(calculateDisplayEstimateCost(ongoingTournament.id))
+              formatMoney(calculateDisplayEstimateCost(calculationInfoTournament.id))
             }}/người.
           </p>
           <p class="mt-2">
@@ -3468,7 +3471,7 @@
             đãi này lúc kết thúc giải.
           </p>
         </section>
-        <section v-if="!ongoingTournament.selfFunded">
+        <section v-if="!calculationInfoTournament.selfFunded">
           <h4 class="font-semibold text-gray-900">
             6. Điều chỉnh khi kết thúc giải
           </h4>
@@ -8086,13 +8089,26 @@ const getTournamentById = (
 const isSelfFundedTournament = (tournamentId: string | null): boolean =>
   Boolean(getTournamentById(tournamentId)?.selfFunded);
 
-// Get ongoing tournament (filter by status = 'UPCOMING' or 'ONGOING')
-const ongoingTournament = computed(() => {
-  return weeklyTournaments.value.find(
-    (tournament) =>
-      tournament.status === "UPCOMING" || tournament.status === "ONGOING",
-  );
+// Get ongoing tournaments (filter by status = 'UPCOMING' or 'ONGOING')
+const ongoingTournaments = computed(() => {
+  return weeklyTournaments.value
+    .filter(
+      (tournament) =>
+        tournament.status === "UPCOMING" || tournament.status === "ONGOING",
+    )
+    .slice()
+    .sort(
+      (a, b) =>
+        new Date(a.startDate).getTime() - new Date(b.startDate).getTime(),
+    );
 });
+
+const calculationInfoTournament = ref<Tournament | null>(null);
+
+const openTournamentCalculationInfoModal = (tournament: Tournament): void => {
+  calculationInfoTournament.value = tournament;
+  showTournamentCalculationInfoModal.value = true;
+};
 
 const minimumSelectableDate = computed(() => toLocalDateKey(new Date()));
 
@@ -8262,10 +8278,26 @@ const hidesSideGames = (tournament?: Tournament | null): boolean =>
 const supportsWaterAndBet = (tournament?: Tournament | null): boolean =>
   !tournament?.isTest;
 
+const findOngoingTournamentByMatchId = (
+  matchId: string,
+): Tournament | undefined =>
+  ongoingTournaments.value.find((tournament) =>
+    (tournament.matches || []).some((match: any) => match.id === matchId),
+  );
+
+const patchOngoingMatch = (matchId: string, updated: any): void => {
+  ongoingTournaments.value.forEach((tournament) => {
+    const match = (tournament.matches || []).find(
+      (item: any) => item.id === matchId,
+    );
+    if (match) Object.assign(match, updated);
+  });
+};
+
 const leagueMatchEvents = (matchId: string, types: string[]): any[] => {
   const detailEvents = leagueMatchDetails.value[matchId]?.events;
   const summaryEvents =
-    (ongoingTournament.value?.matches || []).find(
+    (findOngoingTournamentByMatchId(matchId)?.matches || []).find(
       (match: any) => match.id === matchId,
     )?.events || [];
   return (detailEvents || summaryEvents).filter((event: any) =>
@@ -8336,12 +8368,7 @@ const saveLeagueMatchStatus = async (): Promise<void> => {
       ...leagueMatchDetails.value,
       [match.id]: updated,
     };
-    if (ongoingTournament.value?.matches) {
-      const current = ongoingTournament.value.matches.find(
-        (item: any) => item.id === match.id,
-      );
-      if (current) Object.assign(current, updated);
-    }
+    patchOngoingMatch(match.id, updated);
     const form = leagueMatchForms.value[match.id];
     if (form) form.status = updated.status;
     toast.success("Đã cập nhật trạng thái trận đấu");
@@ -8420,12 +8447,7 @@ const saveLeagueMatchTime = async (): Promise<void> => {
       ...leagueMatchDetails.value,
       [match.id]: updated,
     };
-    if (ongoingTournament.value?.matches) {
-      const current = ongoingTournament.value.matches.find(
-        (item: any) => item.id === match.id,
-      );
-      if (current) Object.assign(current, updated);
-    }
+    patchOngoingMatch(match.id, updated);
     toast.success("Đã cập nhật giờ thi đấu");
     closeLeagueMatchTimeModal();
   } catch (error: any) {
@@ -8447,15 +8469,17 @@ const leagueMatchPlayers = (match: any, tournament: Tournament): any[] => {
 
 const leagueModalTeamPlayers = computed(() => {
   const modal = leagueTeamPlayersModal.value;
-  if (!modal || !ongoingTournament.value) return [];
+  const tournament = modal
+    ? findOngoingTournamentByMatchId(modal.match.id)
+    : null;
+  if (!modal || !tournament) return [];
   const teamId =
     modal.side === "HOME"
       ? modal.match.homeTeamId || modal.match.homeTeam?.id
       : modal.match.awayTeamId || modal.match.awayTeam?.id;
   return (
-    getTournamentTeams(ongoingTournament.value).find(
-      (team: any) => team.id === teamId,
-    )?.players || []
+    getTournamentTeams(tournament).find((team: any) => team.id === teamId)
+      ?.players || []
   );
 });
 
@@ -8615,12 +8639,7 @@ const saveLeaguePlayerActions = async (): Promise<void> => {
       ...leagueMatchDetails.value,
       [modal.match.id]: updatedMatch,
     };
-    if (ongoingTournament.value?.matches) {
-      const current = ongoingTournament.value.matches.find(
-        (item: any) => item.id === modal.match.id,
-      );
-      if (current) Object.assign(current, updatedMatch);
-    }
+    patchOngoingMatch(modal.match.id, updatedMatch);
     leaguePlayerActionDraft.value = {};
     toast.success("Đã lưu diễn biến cầu thủ");
     closeLeagueTeamPlayersModal();
@@ -8698,12 +8717,7 @@ const saveLeagueMatch = async (matchId: string): Promise<void> => {
       ...leagueMatchDetails.value,
       [matchId]: updated,
     };
-    if (ongoingTournament.value?.matches) {
-      const found = ongoingTournament.value.matches.find(
-        (match: any) => match.id === matchId,
-      );
-      if (found) Object.assign(found, updated);
-    }
+    patchOngoingMatch(matchId, updated);
     toast.success("Đã cập nhật trận đấu");
   } catch (error: any) {
     toast.error(error.message || "Không thể cập nhật trận đấu");

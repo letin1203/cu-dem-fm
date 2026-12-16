@@ -1646,7 +1646,7 @@
                       ⚔️
                     </button>
                     <button
-                      v-if="!hidesSideGames(ongoingTournament)"
+                      v-if="!hidesFriendInvites(ongoingTournament)"
                       type="button"
                       class="inline-flex h-4 w-4 items-center justify-center rounded text-xs leading-none text-primary-600 hover:bg-primary-100"
                       title="Xem các cặp rủ bạn"
@@ -2063,7 +2063,7 @@
                     ⚔️
                   </button>
                   <button
-                    v-if="!hidesSideGames(ongoingTournament)"
+                    v-if="!hidesFriendInvites(ongoingTournament)"
                     type="button"
                     class="inline-flex h-4 w-4 items-center justify-center rounded text-xs leading-none text-primary-600 hover:bg-primary-100"
                     title="Xem các cặp rủ bạn"
@@ -6800,6 +6800,10 @@
           được rủ nhau; Tier 3–6 vẫn có thể rủ Tier 1–2.
         </p>
         <p>Hai cầu thủ đã chấp nhận sẽ được xếp cùng đội khi chia đội.</p>
+        <p>
+          Mỗi cầu thủ chỉ được rủ 1 bạn trong một giải; cầu thủ đã có bạn rủ
+          (hoặc đang chờ xác nhận) không thể rủ thêm người khác.
+        </p>
         <p v-if="friendInviteUnilateral">
           Kết thúc giải, chỉ bạn bị trừ cố định 20.000 ₫ vì đã đơn phương rủ
           bạn. {{ friendInviteTarget?.name }} không bị trừ và không được thông
@@ -8274,6 +8278,13 @@ const getStatusBadge = (status: string) => {
 
 const hidesSideGames = (tournament?: Tournament | null): boolean =>
   Boolean(tournament?.isTest || tournament?.format === "LEAGUE");
+
+/**
+ * "Rủ bạn" is allowed in every real format, including League. It stays hidden
+ * only for test tournaments, where side games are disabled entirely.
+ */
+const hidesFriendInvites = (tournament?: Tournament | null): boolean =>
+  Boolean(tournament?.isTest);
 
 const supportsWaterAndBet = (tournament?: Tournament | null): boolean =>
   !tournament?.isTest;
@@ -10218,7 +10229,7 @@ const canShowFriendInviteIcon = (
   field: "FIELD_5" | "FIELD_7",
   player: any,
 ): boolean => {
-  if (hidesSideGames(getTournamentById(tournamentId))) return false;
+  if (hidesFriendInvites(getTournamentById(tournamentId))) return false;
   const currentPlayerId = getCurrentPlayerId();
   const details = attendanceDetailsMap.value.get(tournamentId) || [];
   const self: any = details.find(
@@ -10276,7 +10287,7 @@ const getFriendInvitePinMeta = (
   return { className: "", title: "Rủ bạn", glyph: "🤝" };
 };
 const openFriendInviteModal = (tournamentId: string, player: any): void => {
-  if (hidesSideGames(getTournamentById(tournamentId))) return;
+  if (hidesFriendInvites(getTournamentById(tournamentId))) return;
   friendInviteTournamentId.value = tournamentId;
   friendInviteTarget.value = player;
   const self: any = (attendanceDetailsMap.value.get(tournamentId) || []).find(
